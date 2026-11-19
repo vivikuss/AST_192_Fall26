@@ -88,7 +88,9 @@ DR3X = {"dr3x_A_val_hs19": ((),), "dr3x_A_val_tess": ((),), "dr3x_A_wasp": ((),)
         # EXPLORATORY metallicity-matched Method B (E71): chunks 0-7 + bootstrap tail 99
         "dr3x_B_feh_none": CHUNKS + (99,), "dr3x_B_feh_02": CHUNKS + (99,), "dr3x_B_feh_01": CHUNKS + (99,),
         # E73: controls restricted to stars with a medium GSP-Spec [M/H], no window
-        "dr3x_B_feh_selonly": CHUNKS + (99,)}
+        "dr3x_B_feh_selonly": CHUNKS + (99,),
+        # E75: host resample indices for the component / RV / shape tests of the E72 sigma_U deficit
+        "dr3x_B_comp_boot": (99,), "dr3x_B_comp_pool50": (99,), "dr3x_B_comp_rv": (99,)}
 
 REGISTRY = _reg()
 REGISTRY.update(DR3X)
