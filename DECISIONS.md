@@ -3044,3 +3044,42 @@ entries of `feh_b_results.json` are byte-for-byte unchanged.
   σ_tot −0.52 km/s). The ±0.2 dex window lowers them further (eq. 1 −1.66, σ_tot −2.21 km/s beyond the
   selection). So most of the E72 shrinkage of Δ comes from the matching itself, not from GSP-Spec's selection;
   roughly 15–20 % comes from the selection.
+
+**E75. PLAN (written before running): EXPLORATORY per-component test of the E72 σ_U deficit** (2026-11-19; user
+request; not pre-registered). Question: is the U deficit at ±0.2 dex distinct from V and W beyond sampling
+noise, or is it general cooling? Three components are examined, so this is exploratory. E72 results are not
+modified.
+- **Setup:** identical to E72 `dr3x_B_feh_02`: the E62 field (124,142), the 92 hosts with a medium-quality
+  GSP-Spec [M/H], ±0.2 dex window, z matching and colour tolerance as E71.
+- **Reuse, no new seed label:**
+  - The 40,000 control samples are regenerated from the `dr3x_B_feh_02` streams (chunks 0–7). The host bootstrap
+    indices are regenerated from its tail-99 stream, exactly as `eblm_kinematics.bootstrap` draws them.
+  - **Guard:** the run stops unless the regenerated values reproduce E72: the σ_U/V/W, σ_tot and eq. 1 control
+    medians, and the eq. 1 Δ interval.
+- **What E72 resampled:** E72's 95 % intervals resampled the **hosts only** (with replacement), against a fixed
+  control median. Control-sample variation was not included. Both versions are reported:
+  - **(H) hosts only, E72-style:** draw i uses host resample b_i. Δ_k = σ_k(hosts[b_i]) − control median_k;
+    r_k = σ_k(hosts[b_i]) / control median_k.
+  - **(J) joint, primary:** draw i pairs host resample b_i with control sample i, resampled with the same
+    indices (host–control pairs). Δ_k = σ_k(hosts[b_i]) − σ_k(controls_i[b_i]); r_k is the ratio of the two.
+    - Pairs whose host went unmatched in sample i are left out of both sides (D13b).
+    - This includes host sampling noise, control-sample variation, and the host-to-control pairing.
+  - Point estimates are the same in both: host σ_k on all hosts, minus or divided by the E72 control median.
+- **Analysis:**
+  1. **Per component** (U, V, W): host σ, control median σ, Δ = host − control, 95 % percentile intervals.
+  2. **Ratios:** r_k = σ_host,k / σ_control,k with 95 % intervals. Also r_U − r_W and r_U − r_V, computed within
+     each draw so correlations between components are kept, with 95 % intervals.
+  3. **Robustness:**
+     - (a) σ = 1.4826 × MAD for host and control alike.
+     - (b) Hosts whose ±0.2 dex pool (as E72) has fewer than 50 stars are excluded. The count is reported.
+       Draws are reused by dropping those hosts' columns from the control samples and bootstrap resamples; the
+       z weights are not recomputed.
+- **Dispersion:** σ_k is the population std about the sample's own mean (as E72), or 1.4826 × MAD in 3a.
+- **Decision rule** (applied to the primary: J, std, all 92 hosts; robustness reported alongside):
+  - **U-specific signal:** the U Δ interval excludes 0 AND the r_U − r_W interval excludes 0. Next: symmetric
+    binarity cuts and a matching audit.
+  - **Consistent with uniform cooling (age):** the U Δ interval excludes 0 but the r_U − r_W interval includes 0.
+    Deprioritise U-specific explanations; next is the matching audit only.
+  - **No component-level signal beyond noise:** the U Δ interval includes 0. Report and stop.
+- **Code and privacy:** `src/dr3x_feh_b_comp.py`; output `data/processed/dr3_exploratory/feh_b_components.json`
+  (aggregates only). No per-star values, IDs or host names in git.
