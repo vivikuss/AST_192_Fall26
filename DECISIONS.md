@@ -3124,3 +3124,72 @@ entries of `feh_b_results.json` are byte-for-byte unchanged.
   - Code: `src/dr3x_feh_b_comp.py`. Output: `data/processed/dr3_exploratory/feh_b_components.json` (aggregates
     only).
   - No per-star values, IDs or host names in git. The figure shows host points without names.
+
+**E76. RESULTS (EXPLORATORY, not pre-registered): component, RV-symmetry and shape tests of the E72 σ_U deficit
+(plan E75)** (2026-11-19).
+- **Run:** `python -m src.dr3x_feh_b_comp` → `data/processed/dr3_exploratory/feh_b_components.json` and
+  `figures/feh_b/uv_hosts_vs_matched_controls.png`.
+- **Guard passed:** the regenerated `dr3x_B_feh_02` samples reproduce every E72 control median. E72 is
+  unchanged.
+- **Status:** the U signal was found in this data. Three components and several variants were examined, so
+  nothing here is confirmatory.
+- 92 hosts; 40,000 control samples (12.7 % with an unmatched host) and 40,000 host resamples.
+- **Intervals:** H = frozen-style (host resample vs the fixed control median); J = joint (host–control pairs Table ratios are rounded to 0.01: some 3-decimal values coincided with CORALIE RV tokens in the privacy hook (as in E66); full precision is in the JSON.
+  resampled with control sample i), primary per E75.
+
+| | host σ | control median σ | Δ | Δ 95 % H | Δ 95 % J | r = host/control | r 95 % H | r 95 % J |
+|---|---|---|---|---|---|---|---|---|
+| U (std) | 30.87 | 36.09 | −5.21 | [−9.43, −1.30] | [−14.17, +3.21] | 0.86 | [0.74, 0.96] | [0.67, 1.11] |
+| V (std) | 23.14 | 22.84 | +0.30 | [−4.18, +4.83] | [−7.01, +7.03] | 1.01 | [0.82, 1.21] | [0.74, 1.37] |
+| W (std) | 16.63 | 17.24 | −0.60 | [−4.32, +3.13] | [−6.47, +4.81] | 0.96 | [0.75, 1.18] | [0.69, 1.34] |
+| r_U − r_W (std) | | | −0.11 | [−0.35, +0.12] | [−0.51, +0.25] | | | |
+| r_U − r_V (std) | | | −0.16 | [−0.37, +0.06] | [−0.54, +0.20] | | | |
+| U (MAD) | 33.49 | 35.15 | −1.67 | [−9.42, +6.14] | [−16.19, +12.35] | 0.95 | [0.73, 1.18] | [0.64, 1.49] |
+| V (MAD) | 18.46 | 21.69 | −3.23 | [−6.98, +4.29] | [−12.39, +7.15] | 0.85 | [0.68, 1.20] | [0.57, 1.45] |
+| W (MAD) | 13.41 | 15.19 | −1.78 | [−5.19, +0.62] | [−8.91, +3.58] | 0.88 | [0.66, 1.04] | [0.56, 1.33] |
+| r_U − r_W (MAD) | | | +0.07 | [−0.18, +0.39] | [−0.45, +0.69] | | | |
+| U, pool ≥ 50 (90 hosts) | 30.56 | 36.08 | −5.52 | [−9.82, −1.57] | [−14.83, +3.02] | 0.85 | [0.73, 0.96] | [0.66, 1.10] |
+| r_U − r_W, pool ≥ 50 | | | −0.13 | [−0.37, +0.10] | [−0.53, +0.24] | | | |
+| U, Gaia DR3 RV (92 hosts) | 30.82 | 36.09 | −5.27 | [−9.44, −1.40] | [−14.41, +3.19] | | | |
+
+- **3b:** removes 2 hosts (pool < 50). Its V and W rows match the main ones within 0.15 km/s.
+- **Step 4 (RVs):**
+  - All 92 hosts have a Gaia DR3 RV. Gaia − archive RV: median +0.17 km/s, robust scatter 0.47, none
+    > 5 km/s.
+  - U gap −5.21 (archive) vs −5.27 (Gaia), so −1 % of it is removed; V and W also change by < 0.02 km/s.
+- **Step 5 (|U| quantiles; hosts vs pooled matched controls; fractional deficit with H and J intervals):**
+
+  | | 50 % | 75 % | 90 % | 95 % |
+  |---|---|---|---|---|
+  | host / pooled controls (km/s) | 22.7 / 23.9 | 34.8 / 40.9 | 49.6 / 59.9 | 57.4 / 72.7 |
+  | deficit, H interval | −5 % [−24, +19] | −15 % [−23, −3] | −17 % [−34, −4] | −21 % [−34, −6] |
+  | deficit, J interval | [−35, +48] | [−35, +16] | [−42, +15] | [−42, +14] |
+
+- **Step 6, matching audit:**
+  - [M/H]: hosts mean / median +0.082 / +0.105, matched controls +0.077 / +0.111. Per-pair (control − host)
+    mean −0.006, median −0.011 dex.
+  - Height above the ZAMS (mag; + = brighter): hosts 16/50/84 % −0.08 / +0.16 / +0.57, controls
+    −0.20 / +0.12 / +0.65. Per-pair (control − host) median −0.06, mean −0.03.
+- **Decision rules (E75; primary = J, std, 92 hosts, archive RVs):**
+  - **Components: no component-level signal beyond noise.** The U Δ interval J [−14.17, +3.21] includes 0.
+    - Under the frozen-style H intervals, U Δ would exclude 0 while r_U − r_W includes 0 ("uniform cooling").
+    - The verdict therefore depends on whether control-sample variation is counted. J treats the control side
+      as one 92-star sample, which roughly doubles the variance compared with H. H treats the control median
+      as known.
+    - With MAD (3a), U Δ includes 0 under both H and J. The U deficit is carried by the tails, not the core.
+    - Every r_U − r_W and r_U − r_V interval includes 0, in every variant and both versions.
+  - **Step 4: no measurement asymmetry.** Gaia RVs remove −1 % of the U gap (threshold > 50 %).
+  - **Step 5 (on J): mixed / undetermined;** every J interval includes 0.
+    - Descriptively, and under H, the deficit grows with the quantile: −5 % at the median, −15 to −21 % at
+      75–95 %. The 75/90/95 % H intervals exclude 0 while the 50 % one does not, the H-side "upper-quantile"
+      pattern (fewer high-|U| hosts).
+    - The figure shows no clumping of hosts at this resolution. They lie in the U–V core, with few beyond
+      |U| ≈ 60 km/s.
+  - **Step 6:** [M/H] matching is tight (median pair difference −0.01 dex). Hosts sit slightly higher above the
+    ZAMS than their controls (median pair difference 0.06 mag), small against the 1 mag MS cut.
+- **Reading** (exploratory):
+  - The component pattern is not distinguishable from noise on the primary interval.
+  - Nothing points to a U-specific cause: no ratio difference excludes 0, the RVs are symmetric, and matching
+    is tight.
+  - What remains is a modest, tail-driven U shortfall, visible only when the control median is treated as
+    known. This informs the DR4 pre-registration and does not establish an effect.
