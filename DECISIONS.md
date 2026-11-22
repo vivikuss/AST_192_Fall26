@@ -3193,3 +3193,144 @@ entries of `feh_b_results.json` are byte-for-byte unchanged.
     is tight.
   - What remains is a modest, tail-driven U shortfall, visible only when the control median is treated as
     known. This informs the DR4 pre-registration and does not establish an effect.
+
+**E77. PLAN (written before running): EXPLORATORY mean U/V and galpy orbits (guiding radius, eccentricity), hosts
+vs ±0.2 dex matched controls** (2026-11-22; user request; not pre-registered).
+- **Status:**
+  - The U hint was found in this same data (E72, E76), so nothing here is confirmatory.
+  - E72, E76 and every earlier result are unchanged.
+- **Setup:** identical to E72 `dr3x_B_feh_02` and E76.
+  - E62 field (124,142); the 92 hosts with a medium-quality GSP-Spec [M/H]; ±0.2 dex window; z + colour matching
+    (E71).
+  - The 40,000 control samples are regenerated from the `dr3x_B_feh_02` streams.
+  - **Guard (as E76):** the run stops unless the regenerated control medians of σ_U, σ_V, σ_W, σ_tot and eq. 1
+    equal E72.
+  - Unmatched pairs are handled as D13b throughout: in a sample where a host is unmatched, that host is left
+    out of both sides.
+- **Interval versions (as E75/E76). H and J are both reported for every quantity:**
+  - **H (frozen-style):** host resample b_i (N of N, with replacement) minus a FIXED control median (the median
+    over control samples of the per-sample statistic).
+  - **J (joint, conservative check):** host resample b_i paired with control sample i at the same indices:
+    Δ_i = stat(hosts[b_i]) − stat(controls_i[b_i]).
+  - Point estimate: the statistic on all hosts minus the control median. Intervals: 95 % percentile.
+  - **Why both, and why J is the conservative one (user, 2026-11-22):**
+    - The estimate is the hosts against the median of 40,000 control samples, so the estimator's control side
+      has almost no sampling noise.
+    - J also counts the noise of a single 92-star control sample, which the estimator does not use. So J
+      overstates the estimator's uncertainty.
+    - J is kept as the conservative check.
+- **Key quantity: Δ⟨V⟩** (user, 2026-11-22).
+  - Guiding radius carries nearly the same information as V.
+  - Eccentricity overlaps the σ_U deficit already found (E72, E76).
+  - Both are treated as supporting quantities only.
+- **Expected precision (stated before running; user, 2026-11-22):**
+  - Asymmetric drift: lag ≈ σ_U² / 80 km/s.
+    - With the E72 values (host σ_U 30.87, control median 36.09), the lags are 11.91 and 16.28 km/s.
+    - So age alone predicts Δ⟨V⟩ ≈ +4 km/s (+4.37).
+  - SE of the host mean V ≈ σ_V/√92 = 23.14/√92 ≈ 2.4 km/s.
+  - The expected effect is therefore under 2 SE. The test is low-power, and a "suggestive" or undetermined
+    outcome is the likely result.
+- **1. Mean U and mean V** (LSR frame, the pipeline's `kinematics.uvw`, solar motion (11.1, 12.24, 7.25) km/s).
+  - Statistic: the sample mean. Control median = median over the 40,000 samples of each sample's mean.
+  - H: 40,000 host resamples. J: those 40,000 resamples paired with the 40,000 control samples.
+  - Also reported: the SE of the host mean (std/√N) for reference.
+- **2. Orbits with galpy** (MWPotential2014).
+  - **Frame:**
+    - R0 = 8.2 kpc (user). This differs from the pipeline's 8.3 kpc, which only defines z; z and the matching
+      are unchanged.
+    - z_sun = 27 pc (pipeline value).
+    - Solar motion = pipeline (11.1, 12.24, 7.25) km/s.
+    - **v_circ(R0) = 220 km/s** (vo = 220, consistent with MWPotential2014; user OK 2026-11-22).
+    - **Sensitivity (R_g only):** the guiding radii are recomputed with vo = 233 km/s, everything else the same.
+      The host median, the control median and Δ median R_g with H and J are reported on one line.
+  - **Initial conditions:** each star's l, b, distance (`dist_pc`, BJ21 `r_med_geo`) and the pipeline's
+    U, V, W.
+    - These are converted to heliocentric by subtracting the solar motion, then passed to galpy as
+      `Orbit([l, b, d, U, V, W], lb=True, uvw=True, ro=8.2, zo=0.027, vo=220, solarmotion=...)`.
+    - So the velocities are exactly those of every earlier test.
+    - No new Gaia data is needed: the field file has l, b, dist_pc and U, V, W.
+  - **Frame guard:** before any orbit statistic, galpy's U, V, W read back from the orbits must equal the
+    input U, V, W to 1e-6 km/s for every star. Also, the Sun's galpy velocity must be (vo + 12.24) km/s
+    azimuthal. This fixes galpy's U-sign convention.
+  - **Integration:** 0–5 Gyr, 10,001 steps (0.5 Myr), `dop853_c`.
+  - **Eccentricity:** e = galpy `Orbit.e()` from the integrated orbit, (r_apo − r_peri)/(r_apo + r_peri).
+    - Check: the median |e_numerical − e_Staeckel| (galpy analytic Staeckel, δ = 0.4) is reported for the hosts.
+  - **Guiding radius:** R_g = galpy `Orbit.rguiding(pot=MWPotential2014)`, the radius of the circular orbit with
+    the star's L_z.
+    - Stars with L_z ≤ 0 get R_g = NaN. They are counted and left out of R_g statistics only.
+  - **Hosts:** all 92.
+  - **Controls:** a random subset of **S = 2,000 control samples**.
+    - Chosen uniformly without replacement from the 40,000 regenerated `dr3x_B_feh_02` samples:
+      `rng.choice(40000, 2000, replace=False)`.
+    - The rng is seeded by the new label `dr3x_B_orbit_subset`, tail 0.
+    - Orbits are computed once for every unique star picked in those samples (2,000 × 92 picks with
+      multiplicity; the unique count is reported, at most the 34,431 medium-[M/H] field stars).
+    - Representativeness check: the subset's control medians of mean U and mean V are reported next to the
+      40,000-sample values.
+  - **Statistics (for e and R_g):**
+    - **Medians:** host median vs control median, where the control median is the median over the 2,000
+      samples of each sample's median.
+      - Δ with H (40,000 host resamples, label `dr3x_B_orbit_boot` tail 99, vs the fixed control median).
+      - Δ with J: the first 2,000 of those host resamples, each paired with the subset sample i in subset order.
+        J therefore has 2,000 draws, not 40,000.
+    - **Distributions:**
+      - Quantiles 10/25/50/75/90 % for the hosts (with host-bootstrap 95 % intervals) vs the pooled subset
+        controls.
+      - Two-sample KS distance D between the hosts and the pooled subset controls.
+      - Calibration: D is computed for each of the 2,000 control samples (92 matched stars) against the same
+        pooled controls. The fraction of samples with D ≥ D_host is reported. This respects the matching, which
+        a textbook KS p-value would not.
+  - **Software environment:**
+    - galpy is installed in a new separate venv `~/envs/galpy-08`, never in `ast192-hj`. It is made with
+      `ast192-hj`'s Python 3.10 via `python -m venv`, without system site packages.
+    - A `pip install --dry-run galpy` is run first and its package list reported.
+    - The main env (numpy 1.26.4) is not touched.
+  - **Three steps:**
+    - (a) `ast192-hj`: regenerate the samples, run the guard, pick the subset, and write the per-star orbit
+      inputs. These are anonymous indices, l, b, d, U, V, W and a host/control flag, in
+      `data/private/feh_b_orbits/`.
+    - (b) venv: `src/dr3x_orbits_galpy.py` (imports only numpy and galpy) computes e and R_g into the same
+      private folder.
+    - (c) `ast192-hj`: statistics, figure, JSON.
+- **3. Figure:** `figures/feh_b/orbits_e_rg_hosts_vs_controls.png`.
+  - Two panels, e and R_g. Each shows the host ECDF vs the pooled-control ECDF, with the 16–84 % band of the
+    2,000 control-sample ECDFs.
+  - No host names. Labelled "EXPLORATORY — not pre-registered (DECISIONS E77)".
+- **Predictions (context for interpretation; stated before running):**
+  - **Hosts younger than their matched controls:**
+    - They should lag less in V (mean V less negative, Δ⟨V⟩ > 0).
+    - They should have lower eccentricities (Δ median e < 0).
+  - **Hosts preferentially from the inner Galaxy:**
+    - They should lag more in V (mean V more negative, Δ⟨V⟩ < 0).
+    - They should have smaller guiding radii (Δ median R_g < 0).
+  - **Caveats on reading these:**
+    - **V and R_g are not independent.** For local stars R_g ≈ R0 (1 + V_φ,LSR/v_c) roughly, so ΔR_g ≈ 37 pc per
+      km/s of Δ⟨V⟩ at R0 = 8.2 kpc, v_c = 220. Items 1 and 2 largely measure the same thing.
+    - **e and the E72 σ_U deficit are not independent.** Lower e is in part the same signal as the lower σ_U
+      already seen, so it is not new evidence for youth.
+    - **Inner-Galaxy origin does not fix e.** Stars that migrated by churning keep low e, so "inner origin"
+      predicts smaller R_g but no particular e. Blurring predicts larger e with smaller R_g.
+    - **Mean U:** with matching on z, colour and [M/H], mean U is expected near 0 on both sides. A difference
+      would point to moving-group or non-axisymmetric structure, not to age.
+  - **Reading rule** (user, 2026-11-22; applied to every Δ, H and J both reported):
+    - **"supported"** if both the H and the J 95 % intervals exclude 0.
+    - **"suggestive"** if only the H interval excludes 0.
+    - **"not distinguishable from noise"** if neither does.
+    - **Direction is read from Δ⟨V⟩, the key quantity:**
+      - Δ⟨V⟩ > 0 points to the "younger" prediction.
+      - Δ⟨V⟩ < 0 points to the "inner-Galaxy" prediction.
+      - Its label (supported / suggestive / noise) is the result.
+    - **Supporting quantities:** Δ median R_g and Δ median e are reported with their own labels and directions.
+      - They are noted as agreeing or disagreeing with the Δ⟨V⟩ direction.
+      - They cannot upgrade the Δ⟨V⟩ label.
+- **New seed labels** (registered in `src/seeds.py`; the collision test must pass):
+  - `dr3x_B_meanuv_boot` (code 1824), tail 99: host resamples for item 1.
+  - `dr3x_B_orbit_subset` (1942), tail 0: choice of the 2,000 control samples.
+  - `dr3x_B_orbit_boot` (1716), tail 99: host resamples for item 2.
+- **Code and privacy:**
+  - Code: `src/dr3x_feh_b_orbits.py` (modes `prep`, `stats`) and `src/dr3x_orbits_galpy.py` (venv).
+  - Output: `data/processed/dr3_exploratory/feh_b_orbits.json` (aggregates only, gitignored like all of
+    `data/`).
+  - Per-star inputs and orbits go to `data/private/feh_b_orbits/` only.
+  - No IDs, host names, per-star values or teammate metallicities in git.
+  - Table values are rounded to 0.01 (E76 privacy-hook note).
