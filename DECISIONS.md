@@ -3334,3 +3334,73 @@ vs ±0.2 dex matched controls** (2026-11-22; user request; not pre-registered).
   - Per-star inputs and orbits go to `data/private/feh_b_orbits/` only.
   - No IDs, host names, per-star values or teammate metallicities in git.
   - Table values are rounded to 0.01 (E76 privacy-hook note).
+
+**E78. RESULTS (EXPLORATORY, not pre-registered): mean U/V and galpy orbits, hosts vs ±0.2 dex matched controls
+(plan E77)** (2026-11-22).
+- **Run:**
+  - `python -m src.dr3x_feh_b_orbits prep` (ast192-hj), then `src/dr3x_orbits_galpy.py` in `~/envs/galpy-08`
+    (galpy 1.12.1, numpy 2.2.6; the main env still has numpy 1.26.4), then `python -m src.dr3x_feh_b_orbits stats`.
+  - Outputs: `data/processed/dr3_exploratory/feh_b_orbits.json` and
+    `figures/feh_b/orbits_e_rg_hosts_vs_controls.png`. Per-star inputs and orbits are in
+    `data/private/feh_b_orbits/` only.
+- **Checks passed:**
+  - The regenerated `dr3x_B_feh_02` samples reproduce every E72 control median.
+  - galpy guards: the Sun's v_T = 232.24 km/s (= 220 + 12.24); U, V, W read-back error ≤ 1.3e-13 km/s.
+  - Numerical vs Staeckel e (hosts): median |difference| 0.0002.
+  - No star has L_z ≤ 0, so every R_g is defined.
+- **Subset:**
+  - 2,000 control samples (`dr3x_B_orbit_subset`) contain 21,143 unique stars (183,751 matched picks).
+  - Their control medians of mean U / mean V are 1.24 / −9.08 km/s, vs 1.34 / −8.94 over all 40,000.
+- **Code fix during the run (no change of method):**
+  - In the first `stats` pass, `delta_hj` applied `np.nanmean` / `np.nanmedian` without `axis=-1`, so every
+    interval collapsed to a point.
+  - The reduction now runs per sample and per resample, and `stats` was rerun.
+  - The orbits and the quantile/KS numbers did not use that function and are unchanged.
+  - Only the corrected output is kept.
+- **Timing note:** one batch of 1,000 orbits took about 50 min, while every other batch took about 5 s. That
+  batch has no extreme star (max e 0.46, max v_tot 161 km/s), so this was most likely a machine pause.
+  Integration is deterministic, so the outputs are not affected.
+
+| quantity | hosts | control median [16–84 % over samples] | Δ | Δ 95 % H | Δ 95 % J | label (E77 rule) |
+|---|---|---|---|---|---|---|
+| **mean V (km/s), key** | −8.20 | −8.94 [−11.32, −6.64] | **+0.74** | [−4.04, +5.37] | [−7.13, +8.75] | not distinguishable from noise |
+| mean U (km/s) | −0.43 | +1.34 [−2.45, +5.16] | −1.77 | [−8.16, +4.53] | [−14.03, +10.46] | not distinguishable from noise |
+| median e (×100) | 12.3 | 13.1 | −0.8 | [−2.6, +0.9] | [−4.4, +2.4] | not distinguishable from noise |
+| median R_g (pc), vo = 220 | 7,864 | 7,852 | +12 | [−71, +182] | [−266, +382] | not distinguishable from noise |
+| median R_g (pc), vo = 233 (sensitivity) | 7,877 | 7,868 | +9 | [−59, +177] | [−249, +365] | not distinguishable from noise |
+
+- **Intervals:** item 1 uses 40,000 H and 40,000 J draws. The orbit rows use 40,000 H draws and 2,000 J draws.
+  SEs of the host means: U 3.22 km/s, V 2.41 km/s (as expected in E77).
+- **Distributions (hosts with host-bootstrap 95 % interval, vs pooled subset controls):**
+
+  | | 10 % | 25 % | 50 % | 75 % | 90 % |
+  |---|---|---|---|---|---|
+  | e ×100, hosts | 5.9 [3.7, 7.8] | 8.3 [7.8, 9.2] | 12.3 [10.5, 14.0] | 16.6 [15.0, 18.8] | 23.7 [18.3, 28.9] |
+  | e ×100, controls | 5.0 | 8.3 | 13.1 | 19.5 | 26.1 |
+  | R_g (kpc), hosts | 6.73 [6.22, 7.14] | 7.33 [7.07, 7.72] | 7.86 [7.78, 8.03] | 8.48 [8.22, 8.72] | 8.91 [8.68, 9.15] |
+  | R_g (kpc), controls | 6.57 | 7.17 | 7.85 | 8.42 | 8.93 |
+
+  - **KS, calibrated on the matched control samples:**
+    - e: D_host = 0.12, vs a median of 0.08 for the control samples; 12.4 % of control samples have
+      D ≥ D_host.
+    - R_g: D_host = 0.10 vs 0.08; 32.8 % of control samples have D ≥ D_host.
+  - **Figure:** host and pooled-control ECDFs with the 16–84 % band of control-sample ECDFs. One host lies
+    outside the plotted e range (e > 0.5) and one outside the R_g range; both are included in every statistic.
+- **Reading (E77 rule; exploratory):**
+  - **Key quantity Δ⟨V⟩ = +0.74 km/s: not distinguishable from noise.**
+    - Its sign is the "younger" direction, but the H interval [−4.04, +5.37] includes 0.
+    - The age-only expectation from E77 (+4.4 km/s) is inside the H interval, and so is 0. As E77 expected,
+      this test cannot tell them apart.
+  - **Supporting quantities are also noise-level:**
+    - Δ median e (−0.8 × 10⁻²) has the "younger" sign. Δ median R_g (+12 pc) has neither the inner-Galaxy sign nor
+      a meaningful size.
+    - At ≈ 37 pc per km/s, Δ median R_g ≈ +12 pc matches Δ⟨V⟩ ≈ +0.7 km/s within noise, as expected from
+      their near-equivalence.
+  - **Descriptive only:** the host e distribution has a thinner upper tail. The 75 % quantile (×100) is
+    16.6 [15.0, 18.8] vs 19.5 for the controls. This mirrors the tail-driven σ_U shortfall of E76 and is not
+    independent of it. The calibrated KS fraction (12 %) does not single it out.
+  - **Mean U:** no difference beyond noise.
+  - **Neither the "younger" nor the "inner-Galaxy" pattern is supported.** The inner-Galaxy pattern also has
+    the wrong signs here (Δ⟨V⟩ > 0, Δ R_g > 0).
+- **Seeds:** `dr3x_B_meanuv_boot`, `dr3x_B_orbit_subset` and `dr3x_B_orbit_boot` are registered in
+  `src/seeds.py`; the collision tests pass.

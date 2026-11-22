@@ -90,7 +90,9 @@ DR3X = {"dr3x_A_val_hs19": ((),), "dr3x_A_val_tess": ((),), "dr3x_A_wasp": ((),)
         # E73: controls restricted to stars with a medium GSP-Spec [M/H], no window
         "dr3x_B_feh_selonly": CHUNKS + (99,),
         # E75: host resample indices for the component / RV / shape tests of the E72 sigma_U deficit
-        "dr3x_B_comp_boot": (99,), "dr3x_B_comp_pool50": (99,), "dr3x_B_comp_rv": (99,)}
+        "dr3x_B_comp_boot": (99,), "dr3x_B_comp_pool50": (99,), "dr3x_B_comp_rv": (99,),
+        # E77: mean U/V host resamples; choice of the 2,000 orbit control samples; orbit host resamples
+        "dr3x_B_meanuv_boot": (99,), "dr3x_B_orbit_subset": (0,), "dr3x_B_orbit_boot": (99,)}
 
 REGISTRY = _reg()
 REGISTRY.update(DR3X)
