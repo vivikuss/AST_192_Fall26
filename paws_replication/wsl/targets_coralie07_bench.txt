@@ -1,0 +1,6 @@
+J0247-51 combined_s1d_eblm07/combined_s1d_eblm07/024721S512710_combined.fits paws_replication/runs/coralie07/J0247-51 60000
+J0400-51 combined_s1d_eblm07/combined_s1d_eblm07/040057S510728_combined.fits paws_replication/runs/coralie07/J0400-51 60000
+J0440-48 combined_s1d_eblm07/combined_s1d_eblm07/044015S481753_combined.fits paws_replication/runs/coralie07/J0440-48 60000
+J0625-43 combined_s1d_eblm07/combined_s1d_eblm07/062516S434712_combined.fits paws_replication/runs/coralie07/J0625-43 60000
+J0709-52 combined_s1d_eblm07/combined_s1d_eblm07/070915S525518_combined.fits paws_replication/runs/coralie07/J0709-52 60000
+J0955-39 combined_s1d_eblm07/combined_s1d_eblm07/095518S395259_combined.fits paws_replication/runs/coralie07/J0955-39 60000

@@ -1,0 +1,3 @@
+J0526-34 combined_s1d_harps/combined_s1d_harps/J0526-34_combined.fits paws_replication/runs/harps_v2/J0526-34 115000
+J0500-46 combined_s1d_harps/combined_s1d_harps/J0500-46_combined.fits paws_replication/runs/harps_v2/J0500-46 115000
+J0608-59 combined_s1d_harps/combined_s1d_harps/J0608-59_combined.fits paws_replication/runs/harps_v2/J0608-59 115000

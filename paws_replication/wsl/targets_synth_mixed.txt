@@ -1,0 +1,5 @@
+J0955-39 combined_s1d_eblm07/combined_s1d_eblm07/095518S395259_combined.fits paws_replication/runs/coralie07/J0955-39 60000
+J0500-46 combined_s1d_harps/combined_s1d_harps/J0500-46_combined.fits paws_replication/runs/harps_v2/J0500-46 115000
+J0625-43 combined_s1d_eblm07/combined_s1d_eblm07/062516S434712_combined.fits paws_replication/runs/coralie07/J0625-43 60000
+J0608-59 combined_s1d_harps/combined_s1d_harps/J0608-59_combined.fits paws_replication/runs/harps_v2/J0608-59 115000
+J0247-51 combined_s1d_eblm07/combined_s1d_eblm07/024721S512710_combined.fits paws_replication/runs/coralie07/J0247-51 60000

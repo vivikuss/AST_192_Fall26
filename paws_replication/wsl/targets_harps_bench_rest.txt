@@ -1,0 +1,7 @@
+J0228+05 combined_s1d_harps/combined_s1d_harps/J0228+05_combined.fits paws_replication/runs/harps/J0228+05 115000
+J0432-33 combined_s1d_harps/combined_s1d_harps/J0432-33_combined.fits paws_replication/runs/harps/J0432-33 115000
+J0526-34 combined_s1d_harps/combined_s1d_harps/J0526-34_combined.fits paws_replication/runs/harps/J0526-34 115000
+J0608-59 combined_s1d_harps/combined_s1d_harps/J0608-59_combined.fits paws_replication/runs/harps/J0608-59 115000
+J0627-67 combined_s1d_harps/combined_s1d_harps/J0627-67_combined.fits paws_replication/runs/harps/J0627-67 115000
+J0941-31 combined_s1d_harps/combined_s1d_harps/J0941-31_combined.fits paws_replication/runs/harps/J0941-31 115000
+J2046+06 combined_s1d_harps/combined_s1d_harps/J2046+06_combined.fits paws_replication/runs/harps/J2046+06 115000

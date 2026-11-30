@@ -1,0 +1,1 @@
+J0608-59 combined_s1d_harps/combined_s1d_harps/J0608-59_combined.fits paws_replication/runs/test_wmin480/J0608-59 115000

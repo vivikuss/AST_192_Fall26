@@ -1,0 +1,57 @@
+617 stars in the table; PAWS: 516 ok, 101 excluded (EDGE/HOT/COOL), 0 not run
+
+0) Instrument offsets vs HARPS+ESPRESSO+FEROS on shared stars (reads high by; corrected = feh - offset)
+   CORALIE    N= 91  offset +0.071 +- 0.010  APPLIED
+   SOPHIE_HE  N= 18  offset -0.070 +- 0.017  APPLIED
+   SOPHIE_HR  N= 14  offset -0.027 +- 0.007  APPLIED
+   UVES       N= 57  offset +0.006 +- 0.007  not applied
+   (paws_feh and paws_instruments are corrected; paws_feh_nooffset is not)
+
+1) Formal (fit) errors, per co-add
+   PAWS iSpec formal error: median 0.023 dex (16-84%: 0.015-0.060)
+      CORALIE    N=237  median 0.054
+      ESPRESSO   N= 34  median 0.016
+      FEROS      N= 38  median 0.014
+      HARPS      N=171  median 0.021
+      SOPHIE_HE  N=150  median 0.027
+      SOPHIE_HR  N= 86  median 0.018
+      UVES       N=168  median 0.018
+   Nick feh_err (per star):  median 0.076 dex
+      grade A  N=255  median 0.050
+      grade B  N=215  median 0.090
+      grade C  N=147  median 0.158
+
+2) Repeatability between instruments (same star, different co-adds; PAWS kept co-adds)
+   414 pairs; median d^2/(formal^2 sum) = 1.13 (1 would mean formal errors are right; chi2(1) median is 0.455)
+   -> systematic floor f = 0.025 dex added in quadrature; adopted per-star error: median 0.032 (16-84%: 0.022-0.052)
+   median max-min spread for 185 multi-instrument stars: PAWS 0.047, Nick 0.086
+   systematic (star-to-star) error 0.048 dex (from 207 SWEET-Cat stars (robust sigma 0.064)); total error paws_feh_err_total: median 0.057  <- quote this one; the agrees/disagrees check uses it
+
+3) Accuracy against literature (same stars, PAWS ok); robust sigma, and with the literature error removed
+   EBLM lit      PAWS: N= 77 median +0.016  sigma 0.179  (intrinsic ~0.142; lit err 0.110)
+   EBLM lit      Nick: N= 77 median -0.060  sigma 0.202  (intrinsic ~0.169; lit err 0.110)
+   NASA archive  PAWS: N= 62 median +0.054  sigma 0.119  (intrinsic ~0.065; lit err 0.100)
+   NASA archive  Nick: N= 62 median +0.007  sigma 0.128  (intrinsic ~0.080; lit err 0.100)
+   SWEET-Cat     PAWS: N=207 median -0.009  sigma 0.064  (intrinsic ~0.056; lit err 0.030)
+   SWEET-Cat     Nick: N=207 median -0.024  sigma 0.065  (intrinsic ~0.058; lit err 0.030)
+   PAWS - SWEET-Cat by best (first-listed) instrument, after offsets:
+      ESPRESSO   N= 15  median +0.001
+      FEROS      N= 27  median +0.004
+      HARPS      N= 28  median +0.014
+      SOPHIE_HE  N= 54  median -0.015
+      SOPHIE_HR  N= 15  median +0.002
+      UVES       N= 68  median -0.026
+
+4) PAWS - Nick (same stars)
+   all      N=516  median +0.035  sigma 0.108
+   grade A  N=233  median +0.010  sigma 0.056
+   grade B  N=180  median +0.042  sigma 0.145
+   grade C  N=103  median +0.240  sigma 0.216
+   EBLM     N=253  median +0.042  sigma 0.153
+   HJ       N=263  median +0.025  sigma 0.082
+   vbroad<10  N=376  PAWS-Nick median +0.013  PAWS-lit -0.002  Nick-lit -0.014
+   vbroad>=10 N=140  PAWS-Nick median +0.211  PAWS-lit -0.008  Nick-lit -0.143
+
+5) Literature check counts (PAWS ok stars with a literature value)
+   PAWS: agrees 322, marginal 17, disagrees 7
+   Nick: agrees 312, marginal 28, disagrees 6

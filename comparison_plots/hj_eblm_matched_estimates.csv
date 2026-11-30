@@ -1,0 +1,16 @@
+label,group,delta,err,nH,nE
+raw medians,all stars,0.154,0.018083682145445378,258,253
+Teff matched,all stars,0.132,0.020204588037126613,133,253
+vbroad matched,all stars,0.1385,0.017332180645766995,79,246
+Teff + vbroad matched,all stars,0.1385,0.020285506673484888,105,222
+Teff x vbroad strata,all stars,0.16734491752197572,0.02205671034276266,254,228
+"regression on Teff, ln vbroad",all stars,0.16522522244127505,0.016987327676824822,258,253
+raw medians,no CORALIE-only EBLMs,0.18,0.024419371362711207,258,175
+Teff + vbroad matched,no CORALIE-only EBLMs,0.173,0.025438022721901953,97,167
+raw medians,vbroad < 10 km/s only,0.169,0.02636842450616836,223,148
+Teff + vbroad matched,vbroad < 10 km/s only,0.18200000000000002,0.028947714896861893,82,145
+raw medians,WASP hot Jupiter hosts only,0.139,0.023773578296083238,106,253
+Teff + vbroad matched,WASP hot Jupiter hosts only,0.148,0.02266035917080751,69,204
+Teff x vbroad strata,WASP hot Jupiter hosts only,0.1746513545454769,0.03029382238953106,101,182
+"regression on Teff, ln vbroad",WASP hot Jupiter hosts only,0.1495896180822258,0.021457252940640593,106,253
+raw medians,non-WASP hot Jupiter hosts,0.161,0.02083222004342072,152,253

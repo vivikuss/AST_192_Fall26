@@ -205,3 +205,15 @@ cython_debug/
 marimo/_static/
 marimo/_lsp/
 __marimo__/
+
+# --- metallicity project (PAWS/ZASPE): keep run outputs, logs and spectra out of git ---
+paws_replication/runs/
+paws_replication/runs_cluster/
+paws_replication/nick/logs/
+paws_replication/cluster/logs/
+zaspe_replication/logs/
+ispec.log
+*.fits
+*.fits.Z
+combined_s1d_*/
+*.zip
