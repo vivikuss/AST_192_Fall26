@@ -3404,3 +3404,49 @@ vs ±0.2 dex matched controls** (2026-11-22; user request; not pre-registered).
     the wrong signs here (Δ⟨V⟩ > 0, Δ R_g > 0).
 - **Seeds:** `dr3x_B_meanuv_boot`, `dr3x_B_orbit_subset` and `dr3x_B_orbit_boot` are registered in
   `src/seeds.py`; the collision tests pass.
+
+## Gaia DR4, Stage 0: groundwork only (2026-12-02, DR4 release day)
+
+**E79. DR4 Stage 0: scope, archive inventory, host-ID check** (2026-12-02; user request).
+- **Scope (user):** groundwork only.
+  - **No velocity, RV-derived quantity or dispersion is computed or read for any WASP host or EBLM in DR4.**
+  - Host queries return IDs, positions, magnitudes and binarity/provenance flags only.
+  - `src/dr4_stage0.py` checks every host query before it is sent (`guard_select`) and every host result
+    (`guard_columns`), and refuses velocity-like columns, including `has_systemic_rv`, `radial_velocity_origin`,
+    `vbroad` and `rv_gspspec_epoch_*`.
+  - Per-star outputs go to `data/processed/dr4_stage0/` and the query cache to `data/raw/gaia_dr4/` (both
+    gitignored).
+- **Inventory (step 1):**
+  - Taken from the ESA archive's own VOSI table listing (SHA-256 `60bd5b40…`; 120 `gaiadr4` tables), the DR4
+    data-model documentation (release 1.0), the DR4 content page and the known-issues page, all read
+    2026-12-02.
+  - Written up in `notes/dr4_plan_inventory.md` §1.
+  - ARI Heidelberg did not answer (timeouts), so its DR4 holdings are unknown.
+- **Host IDs:**
+  - The 186 DR3 source_ids come from the E64 list (SHA-256 verified). They are cross-checked against
+    `data/processed/dr3_crossmatch/` (107 WASP; E48 routes agree) and `eblm4_dr3_crosscheck.csv` (79 EBLM).
+  - **Privacy check before sending:** 80 of the 186 public DR3 ids (79 EBLM, 1 WASP) coincide with 07's
+    extended-sample IDs, whose sample was built from these systems. All 80 matches were of the kind
+    "extended-sample id"; no CORALIE token or name matched.
+  - These are public catalogue ids, and the same 186 were sent to ESA in E66. They are therefore sent to the
+    archive, with any other kind of match set to stop the run.
+  - None of the 80 may enter git (pre-commit hook). Per-star files stay gitignored.
+- **First attempt (anonymous ESA):** 6 submissions from 11:57 to 12:28, each refused with HTTP 429 at submit (the
+  shared anonymous queue was full). No job was accepted. The run was stopped on request (E80); nothing was
+  cached.
+
+**E80. DR4 queries use an authenticated ESA Gaia archive account from now on** (2026-12-02; user decision).
+- **What:** every DR4 archive query in this project runs as authenticated async jobs.
+  - The account's credentials are read by astroquery from a file outside every repository. They are not recorded
+    here, in code, in logs or in git.
+  - Login/logout output is suppressed in the code, so no account detail reaches the logs.
+- **Why:** the anonymous queue was saturated on release day (E79: 429 on every submission).
+- **Rules:**
+  - Log in once per run and log out at the end (`src.dr4_stage0.session`, logout in `__exit__`).
+  - At most **2** jobs running at once (`MAX_JOBS`; a bounded semaphore around submit-to-fetch).
+  - Same back-off as E57 on 429s, timeouts, dropped connections and jobs left queued: 1, 2, 4, 8, 16, 30, 30, 30,
+    30 min. A rejected query is not retried.
+  - The cache is kept and reused: a completed query is never re-sent.
+- **Unchanged:** the Stage 0 rules of E79. In particular, no host or EBLM velocity is queried or read.
+- **Switch-over:** the anonymous run was stopped with SIGTERM during a back-off wait. No job was running or
+  queued server-side, and the cache was empty, so nothing was lost or orphaned.

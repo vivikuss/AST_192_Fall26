@@ -22,3 +22,5 @@ logs/feh_b_run.log
 logs/feh_b_orbits_prep.log
 logs/feh_b_orbits_galpy.log
 logs/feh_b_orbits_stats.log
+logs/dr4_stage0.log
+logs/dr4_stage0_*.stdout
