@@ -3488,3 +3488,55 @@ was queried or read.** Per-star outputs are gitignored. Host names and ids are n
 - **Commands and files:**
   - `src/dr4_stage0.py`: `report` tally rebased; the login now retries only network/429/5xx failures.
   - `notes/dr4_plan_inventory.md` §§2, 3.3, 5 filled. Tests 84/84.
+
+**E82. DRAFT DR4 WASP pre-registration (not frozen); dr4_ seed labels and freeze guard** (2026-12-02; user
+request). File: `prereg_drafts/DRAFT_PREREG_dr4_wasp_2026-12-02.txt`, one page, every choice PROPOSED.
+- **What it contains:**
+  - Main question: does the WASP deficit survive ±0.2 dex `mh_gspspec_calib` matching in DR4?
+  - HS19 eq. 1, with Δ against the median of 40,000 control samples.
+  - The H interval is primary and decides; J is a check.
+  - Decision rule with three outcomes.
+- **No host or EBLM velocity, RV or dispersion was computed for it.**
+- **Power** (approximate, field only, DR3 E72 setup as a proxy):
+  - The SD of eq. 1 over 92-star matched field control samples is about 2.19 km/s. It is inferred from E72's saved
+    control median and fraction of controls ≤ host (Gaussian approximation), and is consistent with E72's H
+    half-width/1.96 = 2.03.
+  - Power at N = 92: 0.86 (H) / 0.57 (J) for −6.64 km/s; 0.36 (H) for −3.49 km/s. 80 % detectable effect 6.1 km/s
+    (H).
+  - The control samples were not regenerated, because that would rebuild the DR3 host kinematics.
+- **Seeds** (`src/seeds.py`; collision and no-shared-code tests pass; 86 tests):
+  - `dr4_B_feh02` (chunks 0–7, tail 99);
+  - EXPLORATORY: `dr4_x_B_nofeh`, `dr4_x_comp_boot`, `dr4_x_A_hu`, `dr4_x_eblm`, `dr4_x_ruwe`,
+    `dr4_x_nobinary`.
+- **Guard:**
+  - `seeds.require_frozen_dr4` runs from `label_code` for every `dr4_*` label, and unregistered `dr4_` labels are
+    refused.
+  - It requires exactly one `PREREG_dr4_wasp_*.txt` at the repository root, matching its `.sha256`, committed and
+    unmodified, with its freeze commit an ancestor of origin/victoria-barriola-08 after a fetch.
+  - `seeds.dr4_rng` is the only entry point for DR4 generators.
+  - A temporary-repository test covers every refusal path and the allowed path.
+- **Choices made here that the user did not specify** (all PROPOSED in the draft, for the user to accept or change):
+  1. Distance matching: z-histogram thinning joint with the hosts' distance quintiles, as frozen sensitivity D2.
+     The user asked for "z + distance" without a scheme.
+  2. GSP-Spec filter: the documentation's MQ selection (§16.3.4), which includes error and Teff/logg conditions
+     beyond the flags. The character positions are written 1-based, as in the data model, and are to be checked
+     on real strings (Table 16.14 counts from 0).
+  3. Hosts with no [M/H] passing the filter are dropped and counted, not replaced. N is therefore unknown until
+     DR4 GSP-Spec host coverage is checked (a non-velocity check that may be done before the freeze).
+  4. Cut 2 restored (`mean_parallax_factor_al`), cut 4 literal UWE with n−5, cut 6 dropped (no DR4 column), and
+     **no `astrometric_params` restriction** (the E54 "= 31" rule keeps no DR4 star, E81).
+  5. Distance d = 1000/parallax from the origin table, consistent with the astrometry rule. It replaces BJ21
+     `r_med_geo`, which is EDR3-based and so would not follow `astrometry_origin`.
+  6. Field RV: `gaia_source.radial_velocity` (published = valid). For orbit solutions, `center_of_mass_velocity`.
+     In `gaia_source` these coincide when `radial_velocity_origin` is an NSS table. The about 248 M vs about
+     85 M valid-RV discrepancy (E81) is not resolved.
+  7. σ_tot moved to EXPLORATORY (the user's item 6 names eq. 1 only); the unmatched baseline is added as
+     EXPLORATORY.
+  8. Interval: two-sided 95 % percentile, as frozen test B. Unmatched hosts per iteration as D13b.
+  9. Disclosure includes E78 (orbits) and the teammate [Fe/H] analyses, beyond the requested E61–E77, because both
+     were seen.
+  10. Frozen-file name `PREREG_dr4_wasp_<date>.txt` at the repository root (the guard's glob).
+  11. Label names and set (one exploratory label per EXPLORATORY line that needs its own stream; J reuses the main
+      streams).
+- **Not decided** (raised for the user): the disk plan (both fields need about 14.5 GB of 20 GiB free, E81) and
+  the open questions in `notes/dr4_plan_inventory.md` §4.

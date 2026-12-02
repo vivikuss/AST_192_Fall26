@@ -61,7 +61,7 @@ def test_checkpointed_labels_are_registered():
 
 def test_label_code_is_the_character_sum():
     for label in seeds.REGISTRY:
-        if not label.startswith(seeds.A1_PREFIX):
+        if not label.startswith((seeds.A1_PREFIX, seeds.DR4_PREFIX)):
             assert seeds.label_code(label) == sum(map(ord, label))
 
 
@@ -149,3 +149,62 @@ def test_wasp_a1_refusal_reaches_the_monte_carlo_entry_points():
             assert "amendment 1" in str(e) or "refuses" in str(e)
         else:
             raise AssertionError("wasp_a1_* stream started without a frozen amendment")
+
+
+# ---------------------------------------------------------------------------------------- DR4 (E82)
+def test_dr4_labels_share_no_code_with_any_label():
+    codes = {}
+    for label in seeds.REGISTRY:
+        codes.setdefault(sum(map(ord, label)), set()).add(label)
+    for label in seeds.DR4:
+        assert codes[sum(map(ord, label))] == {label}, (label, codes[sum(map(ord, label))])
+
+
+def _dr4_refused(root):
+    try:
+        seeds.dr4_rng("dr4_B_feh02", 0, root=root)
+    except RuntimeError:
+        return True
+    return False
+
+
+def test_dr4_streams_refuse_until_frozen_committed_and_pushed():
+    if not list(ROOT.glob(seeds.DR4_GLOB)):                          # nothing frozen yet: refused here
+        assert _dr4_refused(ROOT)
+    try:
+        seeds.label_code("dr4_unregistered")
+        raise AssertionError("unregistered dr4_ label accepted")
+    except KeyError:
+        pass
+    with tempfile.TemporaryDirectory() as d:
+        remote = pathlib.Path(d) / "remote.git"
+        root = pathlib.Path(d) / "work"
+        _git(d, "init", "-q", "--bare", str(remote))
+        _git(d, "init", "-q", str(root))
+        _git(root, "remote", "add", seeds.REMOTE, str(remote))
+        (root / "README").write_text("x")
+        _git(root, "add", "README")
+        _git(root, "commit", "-qm", "init")
+        _git(root, "branch", "-M", "main")
+        assert _dr4_refused(root)                                         # no frozen file
+        txt = root / "PREREG_dr4_wasp_2026-12-10.txt"
+        txt.write_text("Pre-registered: DR4 WASP\n")
+        assert _dr4_refused(root)                                         # no .sha256
+        side = txt.with_suffix(".sha256")
+        side.write_text("0" * 64 + "  " + txt.name + "\n")
+        assert _dr4_refused(root)                                         # wrong hash
+        side.write_text(hashlib.sha256(txt.read_bytes()).hexdigest() + "  " + txt.name + "\n")
+        assert _dr4_refused(root)                                         # right hash, not committed
+        _git(root, "add", ".")
+        _git(root, "commit", "-qm", "freeze")
+        assert _dr4_refused(root)                                         # committed, not pushed
+        _git(root, "push", "-q", seeds.REMOTE, "main:refs/heads/" + seeds.REMOTE_BRANCH)
+        assert not _dr4_refused(root)                                     # pushed: allowed
+        a = seeds.dr4_rng("dr4_B_feh02", 3, root=root).random(3)
+        b = np.random.default_rng(np.random.SeedSequence([seeds.MASTER, sum(map(ord, "dr4_B_feh02")), 3])).random(3)
+        assert np.array_equal(a, b)                                       # same derivation as D19
+        txt.write_text(txt.read_text() + "edited after freeze\n")
+        assert _dr4_refused(root)                                         # edited after freeze
+        _git(root, "checkout", "--", txt.name)
+        (root / "PREREG_dr4_wasp_2026-12-11.txt").write_text("second")
+        assert _dr4_refused(root)                                         # two candidate files

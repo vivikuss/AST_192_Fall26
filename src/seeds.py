@@ -94,8 +94,24 @@ DR3X = {"dr3x_A_val_hs19": ((),), "dr3x_A_val_tess": ((),), "dr3x_A_wasp": ((),)
         # E77: mean U/V host resamples; choice of the 2,000 orbit control samples; orbit host resamples
         "dr3x_B_meanuv_boot": (99,), "dr3x_B_orbit_subset": (0,), "dr3x_B_orbit_boot": (99,)}
 
+# DR4 WASP analysis (DECISIONS E82; DRAFT pre-registration prereg_drafts/DRAFT_PREREG_dr4_wasp_*.txt, not frozen).
+# Every dr4_* stream refuses to start until the frozen pre-registration exists at the repository root, matches its
+# .sha256, is committed, and its freeze commit is on origin/victoria-barriola-08 (`require_frozen_dr4`).
+# Use `dr4_rng(label, tail)`, which always goes through `label_code`, never stream_entropy directly.
+DR4_PREFIX = "dr4_"
+DR4_GLOB = "PREREG_dr4_wasp_*.txt"
+DR4 = {"dr4_B_feh02": CHUNKS + (99,),            # main: +-0.2 dex matched controls (0-7) and H host bootstrap (99)
+       # EXPLORATORY lines (section 8 of the draft)
+       "dr4_x_B_nofeh": CHUNKS + (99,),          # same pipeline without the [M/H] window (baseline)
+       "dr4_x_comp_boot": (99,),                 # U/V/W components and |U| tail quantiles, host resamples
+       "dr4_x_A_hu": ((),),                      # Hu et al. method (one stream of 10,000 draws)
+       "dr4_x_eblm": CHUNKS + (99,),             # EBLM cross-check
+       "dr4_x_ruwe": CHUNKS + (99,),             # RUWE < 1.4 added
+       "dr4_x_nobinary": CHUNKS + (99,)}         # all binary-solution stars removed from hosts and field
+
 REGISTRY = _reg()
 REGISTRY.update(DR3X)
+REGISTRY.update(DR4)
 # Streams seeded without a label (entropy as numpy normalizes it; E38). Listed so the registry is complete.
 UNLABELLED = {"eblm_compare.main: SeedSequence([seed, 7])": (MASTER, 7),
               "eblm_compare.astrometric_error: default_rng(seed=1)": (1,)}
@@ -178,8 +194,41 @@ def require_frozen_amendment(root=ROOT, remote=REMOTE, branch=REMOTE_BRANCH):
     return txt
 
 
+def require_frozen_dr4(root=ROOT, remote=REMOTE, branch=REMOTE_BRANCH):
+    """Raise unless exactly one frozen DR4 WASP pre-registration (DR4_GLOB) exists at the repository root, matches
+    its committed .sha256, and its freeze commit is on <remote>/<branch> after a fetch (E82). Returns its path."""
+    found = sorted(root.glob(DR4_GLOB))
+    if len(found) != 1:
+        raise RuntimeError(f"the DR4 pre-registration is not frozen: expected one {DR4_GLOB} at the repository "
+                           f"root, found {len(found)}. dr4_* streams refuse to run (DECISIONS E82).")
+    txt = found[0]
+    side = txt.with_suffix(".sha256")
+    if not side.exists():
+        raise RuntimeError(f"{txt.name} has no recorded hash ({side.name}); dr4_* streams refuse to run.")
+    if _sha256(txt) != side.read_text().split()[0].lower():
+        raise RuntimeError(f"{txt.name} does not match its recorded SHA-256; dr4_* streams refuse to run.")
+    err = _git_clean_and_tracked(root, [txt, side])
+    if err:
+        raise RuntimeError(f"{err}; dr4_* streams refuse to run until the frozen pre-registration is committed.")
+    err = _freeze_commit_on_remote(root, [txt, side], remote, branch)
+    if err:
+        raise RuntimeError(f"{err}; dr4_* streams refuse to run until the freeze commit is on {remote}/{branch}.")
+    return txt
+
+
 def label_code(label, root=ROOT):
-    """Seed code of a label (sum of character codes; D19). wasp_a1_* labels require the frozen amendment."""
+    """Seed code of a label (sum of character codes; D19). wasp_a1_* labels require the frozen amendment;
+    dr4_* labels require the frozen DR4 pre-registration (E82)."""
     if label.startswith(A1_PREFIX):
         require_frozen_amendment(root)
+    if label.startswith(DR4_PREFIX):
+        if label not in DR4:
+            raise KeyError(f"{label} is not a registered dr4_ label")
+        require_frozen_dr4(root)
     return sum(map(ord, label))
+
+
+def dr4_rng(label, tail, seed=MASTER, root=ROOT):
+    """The only way to make a dr4_* generator: goes through label_code (the freeze guard) first."""
+    import numpy as np
+    return np.random.default_rng(np.random.SeedSequence([seed, label_code(label, root), tail]))
