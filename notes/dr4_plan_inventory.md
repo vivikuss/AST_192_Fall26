@@ -327,12 +327,11 @@ WHERE g.radial_velocity IS NOT NULL AND g.parallax > 0.4 AND g.parallax_over_err
   known issue, §1.4), so `parallax_over_error > 10` drops them on the server. Eight WASP hosts have NSS
   astrometry (§2). A host/field-symmetric rule must take parallax from the `astrometry_origin` table in the field
   query too (decision 22).
-- **RV coverage:**
-  - In the same random 1/2000 of `gaia_source`, 123,980 of 1,000,000 rows have a `radial_velocity`
-    (`all_source_rvs` 123,492, NSS models 485, variability models 3). That scales to about 248 M.
-  - The data model says `radial_velocity_single` is "valid for approximately 85 million" and that only valid RVs
-    are published in `gaia_source`. **These do not agree.** This is flagged for decision 13 and not resolved here.
-    It suggests the DR4 RV set needs an explicit validity rule.
+- **RV coverage (corrected in E83):** 41,843 of the 10⁶ slice rows have `gaia_source.radial_velocity`
+  (×2000 ≈ 83.7 M, matching the documented about 85 M valid). E81's "about 248 M" counted `radial_velocity_origin`,
+  which is filled for every RVS-processed star, including invalid ones (≈ 248 M = the documented about 250 M with a
+  single-star RV). The field condition `radial_velocity IS NOT NULL` was correct.
+- **Shrunk Method B field (E83):** about 9.25 M rows, 1.8 GB after local cuts. See E83 and `notes/dr4_status.md`.
 - **DR3 for scale:** 15,968,381 rows (E61), against about 53 M here before local cuts.
 
 ## 4. Decisions the DR4 pre-registration must make

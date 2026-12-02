@@ -72,14 +72,28 @@ def select_list(adql):
             for c in part.split(",")]
 
 
+# Allowed despite matching FORBIDDEN: not velocities (E83). rvs_spec_sig_to_noise = S/N of the mean RVS spectrum,
+# needed by the GSP-Spec MQ selection.
+ALLOWED = {"rvs_spec_sig_to_noise"}
+
+
+def _forbidden(col):
+    c = re.sub(r"'[^']*'", "", col)
+    name = re.split(r"\s+AS\s+", c, flags=re.I)[-1].strip().split(".")[-1]
+    src = c.split()[0].split(".")[-1] if c.split() else ""
+    if name in ALLOWED and src in ALLOWED:
+        return False
+    return bool(FORBIDDEN.search(c))
+
+
 def guard_select(adql):
-    bad = [c for c in select_list(adql) if FORBIDDEN.search(re.sub(r"'[^']*'", "", c))]
+    bad = [c for c in select_list(adql) if _forbidden(c)]
     if bad:
         raise SystemExit(f"host query refused: velocity-like column(s) selected: {bad}")
 
 
 def guard_columns(cols):
-    bad = [c for c in cols if FORBIDDEN.search(c)]
+    bad = [c for c in cols if FORBIDDEN.search(c) and c not in ALLOWED]
     if bad:
         raise SystemExit(f"host result refused: velocity-like column(s): {bad}")
 
@@ -111,6 +125,7 @@ def cached(name, adql):
 # astroquery from the file and never handled here.
 CREDENTIALS = Path.home() / ".gaia" / "credentials"
 MAX_JOBS = 2
+SOCKET_TIMEOUT_S = 120                                  # as gaia_tap (config gaia.network.socket_timeout_s)
 _SESSION = {"gaia": None}
 _HTTP_LOCK = __import__("threading").Lock()             # serialise HTTP calls on the one shared client
 _SLOTS = __import__("threading").BoundedSemaphore(MAX_JOBS)
@@ -122,6 +137,8 @@ class session:
     def __enter__(self):
         import contextlib
         from astroquery.gaia import GaiaClass
+        import socket
+        socket.setdefaulttimeout(SOCKET_TIMEOUT_S)      # a dropped connection must not block forever (E83)
         g = GaiaClass(show_server_messages=False)
         for i in range(len(WAITS_MIN) + 1):                 # the login request itself can be dropped on busy days
             try:
@@ -600,6 +617,155 @@ def report():
     return out
 
 
+# ----------------------------------------------------------------------------- pre-freeze checks (E83)
+NSS_NULL_ASTRO = {"nss_acceleration_astro": "('JerkColour')",
+                  "nss_two_body_orbit": "('OrbitalPoorlyConstrained', 'AstroSpectroSB2')"}   # known issue
+
+
+def astro_cols(prefix="g"):
+    """Parallax and proper motion from the table astrometry_origin points to: gaia_source where filled, else the
+    NSS solution of the known issue (JerkColour / OrbitalPoorlyConstrained / AstroSpectroSB2)."""
+    out = []
+    for c in ("parallax", "parallax_error", "pmra", "pmdec"):
+        out.append(f"COALESCE({prefix}.{c}, na.{c}, nt.{c}) AS {c}")
+    return out
+
+
+ASTRO_JOINS = ("LEFT JOIN gaiadr4.nss_acceleration_astro AS na ON na.source_id = g.source_id "
+               "AND g.astrometry_origin = 'nss_acceleration_astro' AND na.solution_type IN "
+               + NSS_NULL_ASTRO["nss_acceleration_astro"] + " "
+               "LEFT JOIN gaiadr4.nss_two_body_orbit AS nt ON nt.source_id = g.source_id "
+               "AND g.astrometry_origin = 'nss_two_body_orbit' AND nt.solution_type IN "
+               + NSS_NULL_ASTRO["nss_two_body_orbit"])
+PLX = "COALESCE(g.parallax, na.parallax, nt.parallax)"
+PLX_ERR = "COALESCE(g.parallax_error, na.parallax_error, nt.parallax_error)"
+
+
+def q_rv_diag():
+    """Field aggregate: why does gaia_source seem to hold ~248 M RVs (E81)? Counts only. Plain GROUP BY (ESA's ADQL
+    parser rejected SUM(CASE ... = 'true') on 2026-12-02)."""
+    return ("SELECT g.radial_velocity_origin AS origin, r.radial_velocity_single_is_valid AS single_valid, "
+            "COUNT(*) AS n_rows, COUNT(g.radial_velocity) AS n_rv, COUNT(r.radial_velocity_single) AS n_rv_single, "
+            "COUNT(g.rv_invalid_reason) AS n_invalid_reason_filled "
+            "FROM gaiadr4.gaia_source AS g LEFT JOIN gaiadr4.all_source_rvs AS r ON r.source_id = g.source_id "
+            f"WHERE g.random_index < {SLICE_K} "
+            "GROUP BY g.radial_velocity_origin, r.radial_velocity_single_is_valid")
+
+
+GSP_COLS = ["s.mh_gspspec_calib", "s.mh_gspspec_lower_calib", "s.mh_gspspec_upper_calib", "s.teff_gspspec_calib",
+            "s.teff_gspspec_lower_calib", "s.teff_gspspec_upper_calib", "s.logg_gspspec_calib",
+            "s.logg_gspspec_lower_calib", "s.logg_gspspec_upper_calib", "s.flags_gspspec"]
+
+
+def q_host_props(ids):
+    """WASP hosts, DR4: colour, G, l/b, parallax (origin table) and GSP-Spec columns. No velocity."""
+    return (f"SELECT g.source_id, g.l, g.b, g.bp_rp, g.phot_g_mean_mag, g.astrometry_origin, "
+            f"{PLX} AS parallax, {PLX_ERR} AS parallax_error, g.rvs_spec_sig_to_noise, {', '.join(GSP_COLS)} "
+            f"FROM gaiadr4.gaia_source AS g {ASTRO_JOINS} "
+            f"LEFT JOIN gaiadr4.ap_rvs AS s ON s.source_id = g.source_id WHERE g.source_id IN ({_in(ids)})")
+
+
+def mq_pass(d):
+    """GSP-Spec Medium Quality selection, DR4 documentation section 16.3.4 (eqs. 16.27-16.28). Flag characters
+    1-based as in the data model (verified on field strings, E83)."""
+    T, g, M = d["teff_gspspec_calib"], d["logg_gspspec_calib"], d["mh_gspspec_calib"]
+    eT = (d["teff_gspspec_upper_calib"] - d["teff_gspspec_lower_calib"]) / 2
+    eg = (d["logg_gspspec_upper_calib"] - d["logg_gspspec_lower_calib"]) / 2
+    eM = (d["mh_gspspec_upper_calib"] - d["mh_gspspec_lower_calib"]) / 2
+    f = d["flags_gspspec"].fillna("").astype(str)
+    ch = lambda i: pd.to_numeric(f.str[i - 1], errors="coerce")
+    sn = d["rvs_spec_sig_to_noise"]
+    gs = ((g >= 3.6) | (T >= 4150) | ((g <= 2.4) & (T >= 3800))) & (M <= 0.75)
+    mq = (gs & (T > 3500) & (g > 0) & (g < 5) & (eT < 375) & (eg < 0.5) & (eM < 0.25)
+          & ((T >= 3800) | (g <= 3.5)) & ((T >= 4150) | (g <= 2.4) | (g >= 3.6))
+          & (((ch(1) < 2) & (ch(2) < 2) & (ch(3) < 2) & (sn < 15)) | (sn >= 15))
+          & (ch(4) < 2) & (ch(5) < 2) & (ch(6) < 2) & (ch(7) < 4) & (ch(8) < 3) & (ch(15) < 3))
+    return mq.fillna(False) & M.notna(), gs.fillna(False) & M.notna()
+
+
+def prefreeze():
+    """Field RV diagnosis + WASP host properties (two jobs at once, authenticated)."""
+    from concurrent.futures import ThreadPoolExecutor
+    r = pd.read_csv(OUT / "hosts186_dr3_dr4.csv", usecols=["sample", "dr4_source_id"])
+    ids = [str(int(x)) for x in r.loc[r["sample"] == "WASP", "dr4_source_id"]]
+    assert len(ids) == 107
+    with ThreadPoolExecutor(MAX_JOBS) as ex:
+        a = ex.submit(query, q_rv_diag(), f"field_rv_diag_ri{SLICE_K}")
+        b = ex.submit(query, q_host_props(ids), "wasp107_props_gspspec", True)
+        return a.result(), b.result()
+
+
+def q_slice_b(p):
+    """Method B field, shrunk server-side (E83): RV published in gaia_source, astrometry from the origin table,
+    the shared cuts, (BP-RP) within the hosts' dereddened range (+ tolerance; + max reddening on the red side),
+    parallax above the farthest host distance edge (+ margin). Method B columns only."""
+    cols = (["g.source_id", "g.ra", "g.dec", "g.l", "g.b"] + astro_cols()
+            + ["g.radial_velocity", "g.radial_velocity_error",
+               "g.radial_velocity_origin", "g.rv_nb_transits", "g.phot_g_mean_mag", "g.phot_g_mean_flux",
+               "g.phot_bp_mean_flux", "g.phot_rp_mean_flux", "g.bp_rp", "g.visibility_periods_used",
+               "g.astrometric_chi2_al", "g.astrometric_n_good_obs_al", "g.astrometric_gof_al", "g.ruwe",
+               "g.astrometry_origin", "g.astrometric_params", "a.mean_parallax_factor_al", "f.non_single_star",
+               "g.rvs_spec_sig_to_noise"] + GSP_COLS)
+    # ESA's ADQL parser rejects arithmetic or comparisons on COALESCE(...) (E83), so each source is tested on its
+    # own; the NSS joins only exist for the known-issue solution types, whose gaia_source parallax is null.
+    poe = ("(g.parallax_over_error > 10 OR na.parallax / na.parallax_error > 10 "
+           "OR nt.parallax / nt.parallax_error > 10)")
+    plx = f"(g.parallax > {p['plx_min']:.5f} OR na.parallax > {p['plx_min']:.5f} OR nt.parallax > {p['plx_min']:.5f})"
+    where = ["g.radial_velocity IS NOT NULL", poe, "g.visibility_periods_used > 8",
+             "g.rv_nb_transits > 5", "g.phot_bp_mean_flux_over_error > 10", "g.phot_rp_mean_flux_over_error > 10",
+             f"g.bp_rp >= {p['bp_lo']:.4f}",
+             "(" + " OR ".join(f"(ABS(g.b) >= {x['b_lo']} AND ABS(g.b) < {x['b_hi']} AND g.bp_rp <= {x['bp_hi']:.4f})"
+                               for x in p["bands"]) + ")",
+             plx]
+    return (f"SELECT {', '.join(cols)} FROM gaiadr4.gaia_source AS g {ASTRO_JOINS} "
+            "LEFT JOIN gaiadr4.all_source_astrometry AS a ON a.source_id = g.source_id "
+            "LEFT JOIN gaiadr4.all_source_flags AS f ON f.source_id = g.source_id "
+            "LEFT JOIN gaiadr4.ap_rvs AS s ON s.source_id = g.source_id "
+            f"WHERE g.random_index < {SLICE_K} AND {' AND '.join(where)}")
+
+
+COLOUR_TOL = 0.025          # frozen matching tolerance in (BP-RP)0 (D12)
+DIST_MARGIN = 1.05          # field kept to 1.05 x the farthest host distance (the top distance-bin edge)
+
+
+B_EDGES = [0, 2, 5, 10, 15, 20, 30, 45, 90.0001]
+E_MARGIN = 0.10             # allowance for reddening peaks between the sampled sky directions
+
+
+def shrink_params(n_dir=400_000, seed=20261202):
+    """Server cut for the shrunk Method B field from DR4 host colours/distances (no velocity):
+    bp_lo = min host (BP-RP)0 - tolerance                     (field reddening only makes colours redder)
+    bp_hi = max host (BP-RP)0 + tolerance + max E(BP-RP) of STILISM out to the distance limit (dense sky grid)
+    plx_min = 1000 / (DIST_MARGIN x max host distance)."""
+    from . import config, extinction
+    cfg = config.load()
+    h = pd.read_csv(_paths("wasp107_props_gspspec")[0])
+    guard_columns(h.columns)
+    h["dist_pc"] = 1000.0 / h["parallax"]
+    h = extinction.deredden(h, cfg)
+    d_max = float(h["dist_pc"].max())
+    d_lim = DIST_MARGIN * d_max
+    rng = np.random.default_rng(seed)                          # sky directions only (not an analysis stream)
+    l = rng.uniform(0, 360, n_dir)
+    b = np.degrees(np.arcsin(rng.uniform(-1, 1, n_dir)))
+    _, e_bprp = extinction.gaia_extinction(extinction.ebv_los(l, b, np.full(n_dir, d_lim), cfg), cfg)
+    e_max = float(np.nanmax(e_bprp))
+    bands = []                                                 # red edge per |b| band: max E + E_MARGIN
+    for lo, hi in zip(B_EDGES[:-1], B_EDGES[1:]):
+        m = (np.abs(b) >= lo) & (np.abs(b) < hi)
+        bands.append({"b_lo": lo, "b_hi": hi, "E_max": float(np.nanmax(e_bprp[m])),
+                      "bp_hi": float(h["bp_rp0"].max() + COLOUR_TOL + np.nanmax(e_bprp[m]) + E_MARGIN)})
+    c0 = h["bp_rp0"]
+    out = {"n_hosts": int(len(h)), "n_nss_astrometry": int((h["astrometry_origin"] != "all_source_astrometry").sum()),
+           "host_bp_rp0_min": float(c0.min()), "host_bp_rp0_max": float(c0.max()),
+           "host_E_BPRP_max": float(h["E_BPRP"].max()), "host_d_max_pc": d_max, "d_limit_pc": d_lim,
+           "field_E_BPRP_max_to_d_limit": e_max, "n_directions": n_dir,
+           "bp_lo": float(c0.min() - COLOUR_TOL), "bp_hi": float(c0.max() + COLOUR_TOL + e_max),
+           "plx_min": 1000.0 / d_lim, "E_margin": E_MARGIN, "bands": bands}
+    json.dump(out, open(OUT / "shrink_params.json", "w"), indent=1)
+    return out
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     if cmd == "inventory":
@@ -610,6 +776,43 @@ if __name__ == "__main__":
     elif cmd == "slice":
         with session():
             slice_()
+    elif cmd == "prefreeze":
+        with session():
+            prefreeze()
+    elif cmd == "slice_b":
+        p = json.load(open(OUT / "shrink_params.json"))
+        with session():
+            query(q_slice_b(p), f"field_slice_b_shrunk_ri{SLICE_K}")
+    elif cmd == "shrink_params":
+        print(json.dumps(shrink_params(), indent=1))
+    elif cmd == "e83":
+        # one session: parse-check the shrunk slice on random_index < 5 (sync), then the RV diagnosis and the
+        # shrunk slice as two async jobs
+        import contextlib
+        from concurrent.futures import ThreadPoolExecutor
+        p = json.load(open(OUT / "shrink_params.json"))
+        qb = q_slice_b(p)
+        with session() as g:
+            try:
+                with _HTTP_LOCK, contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                    g.launch_job(qb.replace(f"g.random_index < {SLICE_K}", "g.random_index < 5")).get_results()
+                log("  slice_b parse check on random_index < 5: OK")
+            except Exception as err:                       # 408 = parsed, then hit the sync time limit
+                if "408" not in str(err):
+                    raise
+                log("  slice_b parse check: parsed (sync execution timed out, 408)")
+            with ThreadPoolExecutor(MAX_JOBS) as ex:
+                a = ex.submit(query, q_rv_diag(), f"field_rv_diag_ri{SLICE_K}")
+                b = ex.submit(query, qb, f"field_slice_b_shrunk_ri{SLICE_K}")
+                a.result(), b.result()
+    elif cmd == "nss_cols":
+        q = ("SELECT g.astrometry_origin, COUNT(*) AS n, COUNT(g.parallax) AS n_plx, "
+             "COUNT(g.visibility_periods_used) AS n_vpu, COUNT(g.astrometric_gof_al) AS n_gof, "
+             "COUNT(g.astrometric_chi2_al) AS n_chi2, COUNT(g.ruwe) AS n_ruwe, COUNT(g.radial_velocity) AS n_rv "
+             "FROM gaiadr4.gaia_source AS g "
+             f"WHERE g.random_index < {SLICE_K} GROUP BY g.astrometry_origin")
+        with session():
+            print(query(q, f"field_nss_cols_ri{SLICE_K}").to_string(index=False))
     elif cmd == "report":
         print(json.dumps(report(), indent=1, default=str))
     else:

@@ -3540,3 +3540,65 @@ request). File: `prereg_drafts/DRAFT_PREREG_dr4_wasp_2026-12-02.txt`, one page, 
       streams).
 - **Not decided** (raised for the user): the disk plan (both fields need about 14.5 GB of 20 GiB free, E81) and
   the open questions in `notes/dr4_plan_inventory.md` §4.
+
+**E83. Pre-freeze checks for the DR4 draft: RV count, shrunk Method B field, host metallicity, flag positions,
+six-case rule** (2026-12-02; user request). No host or EBLM velocity, RV or dispersion was queried or computed.
+Host-side reads were colour, G, l/b, parallax and GSP-Spec columns. Per-star files are gitignored.
+- **RV count resolved; E81's coverage sentence was wrong.**
+  - E81 counted rows with a non-null `radial_velocity_origin`. That column is filled for every RVS-processed star,
+    including invalidated ones whose `radial_velocity` is null.
+  - Random 1/2000 slice: 123,973 have an `all_source_rvs` single-star RV (×2000 ≈ 248 M = the documented "about
+    250 M provided"). **41,843 have `gaia_source.radial_velocity` (×2000 ≈ 83.7 M = the documented "about 85 M
+    valid")**: all 41,355 single-star ones flagged valid, the rest NSS/variability models. The 82,137 invalid
+    ones have a null RV.
+  - The field condition `radial_velocity IS NOT NULL` was already correct, so E81's row and disk estimates stand.
+- **Shrunk Method B field** (server side; slice job 15:23–15:41):
+  - Colour: bp_rp ≥ min host (BP−RP)₀ − 0.025 = 0.434, and bp_rp ≤ max host (BP−RP)₀ (1.799) + 0.025 + max
+    STILISM E(BP−RP) in the star's |b| band + 0.1. The red edge runs from 2.14 at |b| > 45° to 5.32 at |b| < 2°;
+    the bands come from 400k directions at the distance limit.
+  - Distance: parallax > 1000 / (1.05 × 745 pc) = 1.278 mas. Host colours were dereddened with STILISM at
+    1000/parallax.
+  - Astrometry taken from the table `astrometry_origin` points to.
+  - **Result:** 5,542 slice rows ≈ 11.1 M (2.2 GB); after local cuts 2, 4, 5, 8 about **9.25 M rows, 1.8 GB**,
+    against 46.3 M / 9.8 GB unshrunk. 88 % of the survivors lie inside the host (BP−RP)₀ range after dereddening.
+    Median G 14.6.
+  - **Method A field:** deferred (exploratory only).
+- **OPEN: NSS-origin stars.**
+  - The shrunk query returned 0 stars whose astrometry comes from an NSS model, while the slice holds 1,484
+    `nss_acceleration_astro` rows (all with null `gaia_source` parallax; 1,181 with RV) and 2,039
+    `nss_two_body_orbit` rows.
+  - The same join recovers parallaxes for all 8 NSS-origin hosts, so the cause is not yet isolated. Suspects:
+    `gaia_source.parallax_over_error` may be null for NSS-origin rows, or the OR-branch evaluation of the joins.
+  - Also, `astrometric_chi2_al` and `ruwe` are null for every NSS-origin row, so the literal UWE cut would drop
+    them, hosts included.
+  - **Must be resolved before freezing.**
+- **ADQL found on ESA (2026-12-02):** the parser rejects arithmetic on COALESCE(...) and `CASE` in aggregates.
+  `ABS()`, nested OR groups and plain COALESCE in SELECT are accepted. Queries were rewritten accordingly.
+- **Host metallicity (counts only):**
+  - All 107 WASP hosts have DR4 `mh_gspspec_calib` (flag strings of 59 characters).
+  - **106 pass the proposed MQ filter.** 1 fails on its [M/H] uncertainty (≥ 0.25 dex).
+  - No host has spectrum S/N < 15.
+  - So N = 106 for the main test. DR3 had 92 of 101 (E72).
+- **Flag positions verified** on 12,456 field flag strings: observed values match the documented 1-based
+  positions at all 16 parameter characters, and a 0-based reading fails at positions 7, 13, 15 and 16.
+- **Draft revision 2** (`prereg_drafts/DRAFT_PREREG_dr4_wasp_2026-12-02.txt`):
+  - six-case rule (δ_HS19 = −6.64 km/s), with one sentence on what cases 1, 4 and 5 do and do not imply;
+  - case 3 cannot occur at this precision;
+  - power stated as the six-case probability table (N = 92 / 106);
+  - N = 106, the field rule and the RV rule;
+  - the OPEN NSS item.
+- **User's sentence corrected:** the requested statement that "an inconclusive outcome is the most likely one if
+  the DR3 matched value is right" does not hold under the six-case rule. At −3.49 km/s the probabilities are
+  case 1 0.36 / 0.40, case 4 0.30 / 0.34, case 5 0.34 / 0.26 (N = 92 / 106). The draft says instead that no single
+  case is likely, and that the interval contains 0 with probability about 0.6.
+- **Operations:**
+  - The rv_diag run of 14:10 hung in a socket read: this module had no socket timeout (`gaia_tap` has one). It was
+    terminated, and its job 07cedaa5-ee84-11f1-983c-bc97e148b76b-O was removed server-side at 15:18.
+    `SOCKET_TIMEOUT_S` = 120 is now set in `session()`.
+  - A delayed cleanup process logged in a second time at 15:29 while another session was open; no query ran in
+    it.
+  - Logouts at 14:39, 15:29 and 15:41 failed (RemoteDisconnected), and the 15:47 one was interrupted at
+    shutdown. Those server sessions were not closed by us and will expire. No local session remains.
+  - Last job: field_nss_cols cf13a915-ee90-11f1-983c-bc97e148b76b-O, COMPLETED and cached.
+  - The guard allowlists one non-velocity column, `rvs_spec_sig_to_noise` (spectrum S/N, needed by the MQ
+    filter). Aliasing a forbidden column to that name is still refused.

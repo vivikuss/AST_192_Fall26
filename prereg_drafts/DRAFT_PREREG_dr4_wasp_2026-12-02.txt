@@ -1,6 +1,7 @@
 DRAFT pre-registration: WASP HJ hosts vs metallicity-matched field in Gaia DR4, project 08
-DRAFT, NOT FROZEN (DECISIONS E82, 2026-12-02). Every choice is PROPOSED until the user freezes it. To freeze: move to
-the repository root as PREREG_dr4_wasp_<date>.txt with a .sha256, commit, push. No dr4_* stream runs before that.
+DRAFT, NOT FROZEN (DECISIONS E82, E83; revision 2, 2026-12-02). Every choice is PROPOSED until the user freezes it.
+To freeze: move to the repository root as PREREG_dr4_wasp_<date>.txt with a .sha256, commit, push. No dr4_* stream
+runs before that.
 
 1. Question. After matching on metallicity, are WASP hot-Jupiter hosts still kinematically colder than matched
    field stars in Gaia DR4?
@@ -10,23 +11,30 @@ the repository root as PREREG_dr4_wasp_<date>.txt with a .sha256, commit, push. 
      - DR3 exploratory E61-E78: Method B -8.08; DR2-field stars only -5.49; +-0.2 dex [M/H]-matched
        -3.49 [-7.53, +0.42] (E72);
      - the U-component hint (E76), orbits (E78) and the teammate [Fe/H] (E65-E70).
-   - DR4, hosts and EBLMs: IDs, positions, G, binarity/origin flags and the schema only (E79-E81).
-   - DR4, field: 26,601 slice rows were downloaded (field RVs included) to count rows. No field UVW or dispersion
-     was computed.
-3. Sample. The 107 WASP hosts of frozen amendment 1, DR4 IDs from the Stage 0 crossmatch (E81). Hosts without a
-   [M/H] passing 5 are dropped and counted, never replaced.
+   - DR4, hosts and EBLMs: IDs, positions, G, colours, parallaxes, binarity/origin flags, GSP-Spec [M/H] pass
+     counts, and the schema (E79-E83). No host or EBLM velocity.
+   - DR4, field: random-slice rows downloaded (field RVs included) to count rows. No field UVW or dispersion was
+     computed.
+3. Sample. The 107 WASP hosts of frozen amendment 1, DR4 IDs from the Stage 0 crossmatch (E81).
+   - Hosts without a [M/H] passing 5 are dropped and counted, never replaced. Checked: 106 of 107 pass (E83).
 4. Data rules (PROPOSED; identical for hosts and field).
-   - Astrometry from the table astrometry_origin points to (NSS tables for the ~3.5 M stars with null gaia_source
-     parallax). The field query must apply this rule too: a gaia_source-only WHERE drops these stars (E81).
+   - Astrometry from the table astrometry_origin points to: COALESCE(gaia_source, the NSS solution of the
+     JerkColour / OrbitalPoorlyConstrained / AstroSpectroSB2 known issue). Field queries use the same rule (E83).
+     OPEN (E83): the shrunk field query returned no NSS-origin star, and astrometric_chi2_al / ruwe are null
+     for all NSS-origin rows, so the UWE cut would drop them (hosts included). Resolve before freezing.
    - Cuts: astrometric_gof_al < 3; parallax_over_error > 10; and the ported HS19 cuts:
      - visibility_periods_used > 8; rv_nb_transits > 5; BP/RP flux_over_error > 10;
      - UWE with n-5 (literal); cut 2 restored (-0.23 < mean_parallax_factor_al < 0.36);
      - excess rebuilt as (f_BP+f_RP)/f_G with 0.015.
      - No astrometric_params restriction (= 31 keeps no DR4 star, E81). Cut 6 has no DR4 column and is dropped.
+   - Field limited on the server to stars that can be matched (E83):
+     - (BP-RP) >= min host (BP-RP)0 - 0.025;
+     - (BP-RP) <= max host (BP-RP)0 + 0.025 + max STILISM E(BP-RP) in the star's |b| band + 0.1;
+     - parallax > 1000 / (1.05 x farthest host distance).
    - Distance d = 1000/parallax, from the origin table. STILISM, MS polynomial and UVW/LSR frame as frozen.
    - RVs:
      - hosts: literature RVs as frozen (D6, E54 item 10); Gaia DR4 as a check;
-     - field: gaia_source.radial_velocity; for stars with an orbit solution, its center_of_mass_velocity.
+     - field: gaia_source.radial_velocity (published = valid only; ~84 M, E83); for stars with an orbit solution, its center_of_mass_velocity.
    - No binary-flag exclusions.
 5. Matching.
    - HS19-style (BP-RP)0 within 0.025 mag, with z-histogram thinning (50 pc bins) joint with distance bins (the
@@ -36,12 +44,13 @@ the repository root as PREREG_dr4_wasp_<date>.txt with a .sha256, commit, push. 
      GS condition plus:
      - Teff_cal > 3500 K and 0 < logg_cal < 5;
      - errors Teff < 375 K, logg < 0.5, [M/H] < 0.25;
-     - in flags_gspspec (data-model 1-based characters):
+     - in flags_gspspec (1-based characters):
        - vbroadT, vbroadG, vbroadM (1-3) < 2 when S/N < 15;
        - vradT, vradG, vradM (4-6) < 2;
        - fluxNoise (7) < 4; extrapol (8) < 3; Mflag (15) < 3.
-   - Palicio et al. (2026a) is "submitted" and was not accessible. Character positions must be checked on real
-     strings before freezing: the documentation's Table 16.14 counts from 0.
+   - The 1-based positions were verified on 12,456 field strings, all 59 characters long; a 0-based reading fails at
+     4 positions (E83).
+   - Palicio et al. (2026a) is "submitted" and was not accessible.
    - Hosts unmatched in an iteration are dropped from both sides (D13b).
 6. Statistic and uncertainty.
    - HS19 eq. 1 (mean residual speed, D14). Delta = host value - median of 40,000 control samples.
@@ -49,23 +58,39 @@ the repository root as PREREG_dr4_wasp_<date>.txt with a .sha256, commit, push. 
      Reason: the estimator compares hosts with the median of 40,000 control samples, whose sampling noise is
      negligible, so the host resampling carries the estimator's uncertainty.
    - J (host-control pairs resampled together, E75) is reported as a conservative check.
-7. Decision rule (on H).
-   - Interval entirely < 0: "deficit survives metallicity matching".
-   - Includes 0: "no significant deficit after metallicity matching".
-   - Entirely > 0: "hosts hotter".
-   - If H and J disagree, both are reported and H decides.
+7. Decision rule: the frozen six-case rule (PREREG_wasp_kinematics_2026-11-04.txt, section B) on the H interval
+   [L, U], with delta = delta_HS19 = -6.64 km/s.
+   1: U < 0 and L <= delta <= U, supports HS19. 2: U < delta, colder than HS19. 3: delta < L and U < 0, smaller
+   deficit. 4: L <= 0 <= U and L > delta, no deficit and HS19-sized excluded. 5: L <= delta and U >= 0,
+   inconclusive. 6: L > 0, hotter.
+   - Case 1 implies a deficit that survives metallicity matching and is consistent with HS19's size. It does not
+     show that HJs cause it, nor that its size equals HS19's.
+   - Case 4 excludes an HS19-sized deficit after matching. It does not exclude a smaller one: a deficit about half
+     HS19's size (e.g. the DR3 matched -3.49 km/s) stays inside such an interval unless Delta comes out above about
+     +0.5 km/s (N = 106).
+   - Case 5 means the data cannot tell an HS19-sized deficit from none. It is no evidence for or against HS19.
+   - Case 3 cannot occur at this precision: the 95 % interval (about 8-8.6 km/s wide) is wider than |delta|.
+   - If H and J give different cases, both are reported and H decides.
 8. EXPLORATORY, no decision attached:
    - sigma_tot; U/V/W components (H and J); upper |U| quantiles (75/90/95 %);
    - Hu et al. method (sigma_W); the unmatched (no [M/H] window) baseline;
    - EBLM cross-check with Gaia center_of_mass_velocity;
    - sensitivity checks: RUWE < 1.4 added; all binary-solution stars removed from hosts and field.
-9. Power (approximate; field stars only; the DR3 E72 setup as a proxy, not DR4).
-   - The SD of eq. 1 over E72's 92-star matched field control samples is 2.19 km/s (from E72's saved fraction and
-     median; it agrees with E72's H interval width, 2.03).
-   - At N = 92 (107): power 0.86 (0.90) under H and 0.57 (0.64) under J for an HS19-sized -6.64 km/s. Only 0.36
-     (0.40) under H for the DR3 matched -3.49.
-   - 80 % detectable effect: 6.1 (5.7) km/s under H.
-   - The DR4 field is deeper (slice median G 15.0), so the proxy may misstate DR4 precision.
+9. Power (approximate; field stars only; the DR3 E72 setup as a proxy).
+   - SE of eq. 1 for 92 hosts: 2.19 km/s (from E72's saved control spread; E72's H half-width gives 2.03); scaled
+     to 2.04 for N = 106.
+   - Probability of each case on H, if the true Delta is:
+
+     | true Delta | N | case 1 | 2 | 4 | 5 | 6 |
+     |---|---|---|---|---|---|---|
+     | -6.64 (HS19) | 92 / 106 | 0.83 / 0.88 | 0.02 / 0.02 | 0.02 / 0.02 | 0.12 / 0.07 | 0 / 0 |
+     | -3.49 (DR3 matched) | 92 / 106 | 0.36 / 0.40 | 0 / 0 | 0.30 / 0.34 | 0.34 / 0.26 | 0 / 0 |
+     | 0 | 92 / 106 | 0.02 / 0.02 | 0 / 0 | 0.83 / 0.88 | 0.12 / 0.07 | 0.02 / 0.02 |
+
+   - At N = 92: power to exclude 0 is 0.86 for an HS19-sized deficit and 0.36 for -3.49; 80 % at 6.1 km/s.
+   - If the DR3 matched value is right, no single case is likely. The interval contains 0 with probability about
+     0.6 (cases 4 + 5).
+   - The DR4 field is deeper than DR3's (slice median G 15.0), so the proxy may misstate DR4 precision.
 10. Seeds and guard.
    - Labels in src/seeds.py: dr4_B_feh02 (chunks 0-7, bootstrap 99); dr4_x_B_nofeh, dr4_x_comp_boot, dr4_x_A_hu,
      dr4_x_eblm, dr4_x_ruwe, dr4_x_nobinary. The collision tests pass.
