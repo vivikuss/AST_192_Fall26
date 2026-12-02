@@ -508,7 +508,9 @@ def cut_steps(df):
     E, c2 = excess_factor(df), df["bp_rp"] ** 2
     exc_hi = E < 1.3 + 0.06 * c2
     b = [("server cuts (RV, poe>10, vpu>8, rv_nb>5, BP/RP foe>10)", pd.Series(True, index=df.index)),
-         ("astrometric_params = 31 (5p)", df["astrometric_params"] == 31),
+         # literal E54 port (= 31) keeps no DR4 slice star (all are 95); the tally uses {31, 95} and the literal
+         # count is reported as an alternative
+         ("astrometric_params in {31, 95} (5p or 6p)", df["astrometric_params"].isin([31, 95])),
          ("cut 2 -0.23 < mean_parallax_factor_al < 0.36 (restorable in DR4)",
           df["mean_parallax_factor_al"].between(-0.23, 0.36, inclusive="neither")),
          ("cut 4 UWE, n-5 (literal)", uwe_ok(df, 5)),
@@ -545,8 +547,8 @@ def report():
     E, c2 = excess_factor(df), df["bp_rp"] ** 2
     base = {lab: s.fillna(False) for lab, s in b}
     alts = {
-        "6p allowed (astrometric_params in 31, 95)": ("astrometric_params = 31 (5p)", df["astrometric_params"].isin([31, 95])),
-        "no 5p/6p restriction": ("astrometric_params = 31 (5p)", pd.Series(True, index=df.index)),
+        "literal E54 port: astrometric_params = 31 only": ("astrometric_params in {31, 95} (5p or 6p)", df["astrometric_params"] == 31),
+        "no 5p/6p restriction": ("astrometric_params in {31, 95} (5p or 6p)", pd.Series(True, index=df.index)),
         "cut 2 not applied": ("cut 2 -0.23 < mean_parallax_factor_al < 0.36 (restorable in DR4)", pd.Series(True, index=df.index)),
         "UWE with n-6": ("cut 4 UWE, n-5 (literal)", uwe_ok(df, 6)),
         "UWE replaced by ruwe < 1.4": ("cut 4 UWE, n-5 (literal)", df["ruwe"] < 1.4),

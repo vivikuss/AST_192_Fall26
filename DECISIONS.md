@@ -3450,3 +3450,41 @@ vs ±0.2 dex matched controls** (2026-11-22; user request; not pre-registered).
 - **Unchanged:** the Stage 0 rules of E79. In particular, no host or EBLM velocity is queried or read.
 - **Switch-over:** the anonymous run was stopped with SIGTERM during a back-off wait. No job was running or
   queued server-side, and the cache was empty, so nothing was lost or orphaned.
+
+**E81. DR4 Stage 0 results: host crossmatch, field test slice, documentation answers** (2026-12-02;
+authenticated ESA jobs per E80). Still groundwork: **no host or EBLM velocity, RV-derived quantity or dispersion
+was queried or read.** Per-star outputs are gitignored. Host names and ids are not in git.
+- **Host crossmatch** (`python -m src.dr4_stage0 hosts`, 12:50–13:12; 4 jobs; `notes/dr4_plan_inventory.md` §2):
+  - All 186 stars (107 WASP, 79 EBLM) have exactly one DR4 counterpart. None has no match or more than one
+    probable match.
+  - The independent 2″ cone check agrees for all 186.
+  - The official `dr3_neighbourhood` returned 207 rows. The 21 extra candidates are 0.37–1.85″ away,
+    2.2–7.7 mag fainter, and none is `probable_match`.
+  - **No probable match, but one clear candidate: 3 WASP + 1 EBLM** (109–165 mas). This is the documented
+    known issue: NSS astrometry with null proper motion means no epoch propagation.
+  - **source_id changed: 5 WASP + 2 EBLM.** In each, the DR3 id is absent from DR4.
+  - **In an NSS table: 22 WASP, 75 EBLM.** For WASP: resolved pair 9, acceleration/jerk 7, two-body 3, `_supp`
+    only 3. The flag misses the 3 `_supp`-only hosts, as the known issue says.
+  - **98 of 107 WASP hosts have `astrometric_params` = 95.**
+- **Field test slice** (`python -m src.dr4_stage0 slice` and `report`; 13:13–13:50; field stars only; §3.3):
+  - Sample: `random_index` < 10⁶ (1/2000), 26,601 rows after the shared server cuts.
+  - Method B ≈ 46.3 M rows / 9.8 GB; Method A ≈ 35.9 M / 4.7 GB. Free disk 20 GiB.
+  - **The literal E54 `astrometric_params = 31` keeps no star** (all slice stars are 95). The `report` tally
+    therefore uses {31, 95} and lists the literal count as an alternative. This changes the tally code only; no
+    decision is made here.
+  - NSS-astrometry stars are lost from the field on the server (null `gaia_source` parallax).
+  - RV coverage measured at about 248 M rows with an RV, against the documented about 85 M valid; not resolved.
+  - Median G of Method B survivors: 15.0.
+- **Documentation answers:** §5 of the notes (systemic-velocity columns, NSS astrometry location, quality
+  indicators, GSP-Spec).
+  - The `center_of_mass_velocity` / `radial_velocity_sys` columns are RV-derived and are refused by the guard
+    (a new test covers this).
+  - The DR4 documentation chapters were read later the same day:
+    - §4.6.5 (astrometric filtering examples): `quality_flag` = 0 & `astrometric_gof_al` < 8 &
+      `astrometric_sigma5d_max` < 5 mas; stricter: + 6p only + `blended` = 0. No single recommended cut.
+    - §16.3.4 (GSP-Spec GS/MQ/HQ selections).
+  - Hernandez et al. (2026) and Palicio et al. (2026a) are listed as "submitted" in the DR4 bibliography. Neither
+    was found publicly, so neither was read.
+- **Commands and files:**
+  - `src/dr4_stage0.py`: `report` tally rebased; the login now retries only network/429/5xx failures.
+  - `notes/dr4_plan_inventory.md` §§2, 3.3, 5 filled. Tests 84/84.

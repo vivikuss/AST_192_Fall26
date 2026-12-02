@@ -1,6 +1,6 @@
 # Gaia DR4: Stage 0 inventory and plan (groundwork only)
 
-**Stage 0 (DECISIONS E79), 2026-12-02, the day of the DR4 release.** No velocity, RV-derived quantity or dispersion of
+**Stage 0 (DECISIONS E79–E81), 2026-12-02, the day of the DR4 release.** No velocity, RV-derived quantity or dispersion of
 any WASP host or EBLM was queried, read or computed. Host queries select IDs, positions, magnitudes and binarity /
 provenance flags only. Code `src/dr4_stage0.py` refuses any velocity-like column in a host query before it is sent,
 and in any host result. Per-star outputs are in `data/processed/dr4_stage0/` (gitignored).
@@ -283,15 +283,57 @@ WHERE g.radial_velocity IS NOT NULL AND g.parallax > 0.4 AND g.parallax_over_err
 - The main-sequence cut, Bayestar19 fallback, d < 600 pc, halo cut and UVW are local, as in Method A for DR3.
 - Her `ruwe < 1.4` is applied to the DR4 `ruwe`, whose definition changed (§1.6).
 
-### 3.3 Test slice: row counts and disk (PENDING)
-- Slice: `gaiadr4.gaia_source` with `random_index < 1,000,000`, a random 1/2000 of the table, with the server
-  WHERE of §3.1 plus all local-cut columns (`src.dr4_stage0.q_slice`). Field stars only.
-- Submitted 2026-12-02 13:13 as an authenticated job and still running when this section was written. Row counts
-  and disk size per method will be filled in from `data/processed/dr4_stage0/field_slice_estimate.json`.
-- **Free disk on 2026-12-02: 20 GiB of 228 GiB (90 % used).** Existing large data: `~/data/dr3x_field_b` 2.4 GB,
-  `~/data/hu2026_dr3_Kayla` 3.6 GB, `~/data/bayestar19` 0.7 GB, repository `data/` 2.0 GB.
-- The DR3 Method B field was 15,968,381 rows (E61). DR4 has about 2.5× as many valid RVs (about 85 M), so a field
-  of several tens of millions of rows is plausible. **This is an expectation, not a measurement.**
+### 3.3 Test slice: row counts and disk (E81)
+- **Slice:** `gaiadr4.gaia_source` with `random_index < 1,000,000`, a random 1/2000 of the table, with the
+  server WHERE of §3.1 and all local-cut columns (`src.dr4_stage0.q_slice`). Field stars only.
+  - Authenticated job, 13:13–13:38, 26,601 rows. Cached in `data/raw/gaia_dr4/` (gitignored).
+  - Estimates are the slice counts × 2000. The Poisson error is about 0.7 %; field density varies with the sky,
+    but the slice is random over the sky.
+- **Method B** (§3.1 + local cuts, 0.015 excess):
+
+  | step (cumulative) | slice | full sky |
+  |---|---|---|
+  | server cuts | 26,601 | 53.2 M |
+  | `astrometric_params` ∈ {31, 95} | 26,601 | 53.2 M |
+  | cut 2, −0.23 < `mean_parallax_factor_al` < 0.36 | 26,555 | 53.1 M |
+  | cut 4, UWE with n−5 | 26,249 | 52.5 M |
+  | cut 5, `astrometric_gof_al` < 3 | 23,530 | 47.1 M |
+  | cut 6 (no DR4 column; not applied) | 23,530 | 47.1 M |
+  | cut 8, rebuilt excess with 0.015 | **23,156** | **46.3 M** |
+
+  - **The literal E54 port (`astrometric_params = 31`) keeps 0 slice stars:** all 26,601 are 95 (6p).
+  - Single-step alternatives against the last row: no 5p/6p restriction 46.3 M; cut 2 not applied 46.3 M;
+    UWE with n−6 46.3 M; UWE replaced by `ruwe` < 1.4 46.3 M; excess coefficient 0.0015 46.3 M. Each changes the
+    count by under 0.1 %.
+  - `astrometric_gof_al` < 3 is the only cut that bites (−10 %).
+- **Method A** (Kayla's WHERE): server cuts 53.2 M → parallax > 0.4: 41.7 M → UWE: 41.1 M → gof_al < 3: 36.5 M →
+  `ruwe` < 1.4: 36.5 M (no further loss) → rebuilt excess with 0.0015: **35.9 M**.
+- **Disk** (gzipped CSV, bytes per row measured on the slice):
+  - **Method B: 212 B/row → about 9.8 GB** after all cuts (11.3 GB if only the §3.1 server WHERE is applied).
+  - **Method A: 131 B/row → about 4.7 GB** (7.0 GB with the shared server WHERE only).
+  - **Free disk is 20 GiB (90 % used). Both fields as drafted need about 14.5 GB, so they cannot both be
+    downloaded with a safe margin.** Options: drop columns not needed for a frozen choice, put gof_al < 3 and the
+    excess cut on the server once frozen, download one method at a time, or free space. This is the user's
+    decision.
+- **Method B survivors (descriptive, field only):**
+  - median G = **15.0**. The hosts are about 9–13 and the DR3 controls had a median of 14.2 (E62), so the DR4
+    field is deeper still;
+  - `radial_velocity_origin` = `all_source_rvs` for 23,119, NSS models for 37;
+  - `non_single_star` ≠ 0 for 584 (2.5 %);
+  - `mh_gspspec_calib` present for 45.9 %;
+  - BJ21 `r_med_geo` by the same source_id for 99.5 %.
+- **NSS-astrometry stars never reach the field.** Every server survivor has `astrometry_origin` =
+  `all_source_astrometry`. Stars whose astrometry comes from an NSS model have a null `gaia_source` parallax (the
+  known issue, §1.4), so `parallax_over_error > 10` drops them on the server. Eight WASP hosts have NSS
+  astrometry (§2). A host/field-symmetric rule must take parallax from the `astrometry_origin` table in the field
+  query too (decision 22).
+- **RV coverage:**
+  - In the same random 1/2000 of `gaia_source`, 123,980 of 1,000,000 rows have a `radial_velocity`
+    (`all_source_rvs` 123,492, NSS models 485, variability models 3). That scales to about 248 M.
+  - The data model says `radial_velocity_single` is "valid for approximately 85 million" and that only valid RVs
+    are published in `gaia_source`. **These do not agree.** This is flagged for decision 13 and not resolved here.
+    It suggests the DR4 RV set needs an explicit validity rule.
+- **DR3 for scale:** 15,968,381 rows (E61), against about 53 M here before local cuts.
 
 ## 4. Decisions the DR4 pre-registration must make
 
@@ -442,8 +484,18 @@ binary-model solution?**
   per sample), the IPD statistics (`ipd_gof_harmonic_amplitude`, `ipd_frac_multi_peak`, `ipd_frac_odd_win`,
   `ipd_frac_high_gof`), `duplicated_source` / `astrometric_duplicate_source_id`, the `gaiadr4.spurious_signal`
   table and `tentative_parallax_bias`.
-- The documentation pages read here give **no single recommended cut** in place of RUWE < 1.4. They refer to
-  Hernandez et al. (2026) "for a discussion of other astrometric quality indicators", which was not read.
+- **Documentation §4.6.5, "Possible filtering for higher-quality subsets":** there is no single recommended cut.
+  - Users are "encouraged to investigate possibilities of defining higher-quality subsets which are adapted to
+    their specific scientific questions".
+  - Example 1, from a DR4 validation paper: `quality_flag = 0 & astrometric_gof_al < 8 &
+    astrometric_sigma5d_max < 5 mas`.
+  - Example 2, stricter: also only 6p (`astrometric_params = 95`, removes about 5 M) and only `blended = 0`
+    (removes about 2 M). It keeps more than 1,600 M sources but "more strongly disfavours binaries and sources in
+    crowded fields".
+  - The section warns that filtering "may result in a scientific disadvantage for stellar population studies".
+  - Hernandez et al. (2026), "The astrometric solution", is listed as *submitted* in the DR4 bibliography. It was
+    not found publicly and **was not read**.
+  - Source: [§4.6.5](https://gea.esac.esa.int/archive/documentation/GDR4/Data_processing/chap_cu3ast/sec_cu3ast_results/ssec_cu3ast_recomm_quality_astro.html).
 - Sources: [gaia_source](https://gea.esac.esa.int/archive/documentation/GDR4/Gaia_archive/chap_datamodel/sec_dm_main_source_catalogue/ssec_dm_gaia_source.html) (`astrometric_gof_al`, `ruwe`,
   `unreliable_astrometry`, `astrometric_params`, `astrometric_excess_noise`);
   [all_source_astrometry](https://gea.esac.esa.int/archive/documentation/GDR4/Gaia_archive/chap_datamodel/sec_dm_all--source_catalogues/ssec_dm_all_source_astrometry.html) (`quality_flag`,
@@ -469,9 +521,32 @@ binary-model solution?**
     **15 Mflag**, **16 loggCalibFlag**.
   - Abundance flags start at character 17.
   - `flags_gspspec_ann` is the ANN chain.
-- The data-model page defines the flags but gives **no recommended "medium/best" filter**. It refers to Palicio et
-  al. (2026a) for the DR4 flag updates (not read). The E66 medium cut used DR3's character 13 = KMgiantPar, so it
-  must be redefined (decision 30).
+- **Recommended filtering (documentation §16.3.4):** "As for Gaia DR3, we recommend to use calibrated values
+  rather than the not-calibrated ones, and make use of the flags … for filtering". Three suggested starting
+  selections:
+  - **GS** (General Sample, 32.1 M): (logg_cal ≥ 3.6 or Teff_cal ≥ 4150 K or (logg_cal ≤ 2.4 and Teff_cal ≥ 3800 K))
+    and [M/H]_cal ≤ 0.75.
+  - **MQ** (Medium Quality, 9.5 M): GS, plus:
+    - Teff_cal > 3500 K, 0 < logg_cal < 5;
+    - errors (half the 16–84 % range) Teff < 375 K, logg < 0.5, [M/H] < 0.25;
+    - vbroadT/G/M < 2 when S/N < 15;
+    - vradT, vradG, vradM < 2;
+    - fluxNoise < 4, extrapol < 3, Mflag < 3;
+    - two Teff–logg exclusion clauses.
+  - **HQ** (High Quality, 4.7 M): MQ, plus:
+    - vbroadT + vbroadG + vbroadM = 0 when S/N < 15;
+    - vradT = vradG = vradM = 0;
+    - fluxNoise = 0, NegFlux = 0, nanFlux = 0, emission = 0, nullFluxErr = 0.
+  - These are "a suggested initial filtering".
+  - The DR4 calibration of [M/H] depends on logg, Teff **and vbroad** (each broadening interval uses its own
+    grid). The [M/H] bias against the literature before calibration is about −0.13 dex.
+  - Table 16.14 indexes the flag characters from 0 (validVbroad = 12), while the data model counts from 1
+    (= 13). Character positions must be checked on real strings before coding.
+  - Palicio et al. (2026a), "The General Stellar Parametriser from spectroscopy (GSP-Spec)", is listed as
+    *submitted*. It was not found publicly and **was not read**. The §16.3.4 recommendations come from the
+    documentation that cites it.
+  - The E66 medium cut used DR3's character 13 = KMgiantPar, so it must be redefined (decision 30).
+  - Source: [§16.3.4 GSP-Spec](https://gea.esac.esa.int/archive/documentation/GDR4/Data_analysis/chap_cu8par/sec_cu8par_apsis/ssec_cu8par_apsis_gspspec.html).
 - The calibration's validity range (for example in logg, relevant to dwarfs; E66) is not stated on the
   data-model page.
 - Sources: [ap_rvs](https://gea.esac.esa.int/archive/documentation/GDR4/Gaia_archive/chap_datamodel/sec_dm_astrophysical_parameters/ssec_dm_ap_rvs.html);
