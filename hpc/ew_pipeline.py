@@ -10,6 +10,8 @@ Stages:
             (for the main HJ/EBLM sample, skip this: the main pipeline's manifest and raw/ spectra are reused)
   coadd     per (star, instrument, resolution): RV-align and co-add 4450-6900 A, 50 A continuum -> coadd_ew/
                                                                                    (ast192 env)
+  coralie   the local CORALIE07/14 EBLM co-adds ($CORALIE_DIR, default ./EBLM_DATA) -> coadd_ew/ in the same
+            format, matched to targets by results/coralie_matches.csv                (ast192 env)
   fit       ARES equivalent widths -> MOOG excitation/ionisation balance (FASMA) -> ew_fits/
                                                                                    (aresmoog env, $ARESMOOG_HOME)
   collect   ew_fits/*.csv -> results/ew_fits.csv; with --compare <csv>, results/ew_validation.csv
@@ -18,6 +20,8 @@ Stages:
             the converged HARPS co-adds as a calibration -> ew_fits_fixlogg/ (then collect again)  (aresmoog env)
   adopt     one [Fe/H] per star: instrument offsets vs HARPS, fixed-logg offset, error floor, flags
             -> results/feh_adopted.csv, feh_candidates.csv, feh_offsets.csv
+  table     one row per star for comparison with other analyses: [Fe/H], all instruments, published values
+            (SWEET-Cat, EBLM papers, NASA archive) and a reliability grade -> results/feh_comparison_table.csv
 
     python hpc/ew_pipeline.py manifest --targets hpc/ares_moog/validation_targets.csv
     python hpc/ew_pipeline.py coadd --only TOI-426
@@ -85,6 +89,11 @@ EXCLUDE = {'HD210027': 'iota Peg, double-lined binary: companion lines in the sp
 # vbroad 10-15 km/s, -0.4 dex above 15 km/s, vs SWEET-Cat), and line broadening is taken from the PHOENIX fits.
 SWEETCAT = os.path.join(HERE, 'eblm_metallicity_data', 'sweetcat.csv')
 SC_MATCH_ARCSEC = 5.0
+# CORALIE: co-added s1d spectra from the earlier EBLM analysis (eblm_feh.py), not in any archive manifest.
+# Both upgrades share the family name CORALIE, so adopt can pool them when one has too few overlap stars.
+CORALIE_DIR = os.path.abspath(os.environ.get('CORALIE_DIR', os.path.join(HERE, 'EBLM_DATA')))
+CORALIE_MODES = {'CORALIE07': ('combined_s1d_eblm07', 55000), 'CORALIE14': ('combined_s1d_eblm14', 60000)}
+OLD_FITS = os.path.join(HERE, 'eblm_metallicity_data', 'eblm_spectroscopic_fits.csv')   # PHOENIX fits of those
 VBROAD_FAST = 10.0              # km/s; at or above this a star is flagged (vbroad_ge_10) and kept out of the SWEET-Cat offsets
 
 
@@ -208,6 +217,98 @@ def run_coadd(task, ntasks, only=None, instruments=None):
     for o in out:
         print(f"  {o['group']}: {o.get('n_used', 0)}/{o.get('n_files', '?')} exposures used, "
               f"S/N {o.get('snr_coadd', float('nan')):.0f}" + (f"  ERROR {o['error']}" if o.get('error') else ''))
+
+
+# ----------------------------------------------------------------------------- CORALIE (local co-adds)
+
+def _der_snr(flux):
+    """DER_SNR (Stoehr et al. 2008): S/N per pixel from the flux alone (the CORALIE co-adds carry no errors)."""
+    f = flux[np.isfinite(flux) & (flux > 0)]
+    noise = 1.482602 / np.sqrt(6.0) * np.median(np.abs(2.0 * f[2:-2] - f[:-4] - f[4:]))
+    return float(np.median(f) / noise) if noise > 0 else np.nan
+
+
+def _coralie_worker(args):
+    """One CORALIE co-add -> the coadd_ew format: rest frame (fresh CCF RV), EW_LO-EW_HI on the co-add grid,
+    NORM_WIDTH pre-normalisation. Returns the co-add index row."""
+    import metallicity_pipeline as mp
+    from astropy.io import fits
+    path, mode, res, target = args
+    inst = f'CORALIE_R{res}'
+    out_path = os.path.join(EWC, target.target_id, f'{inst}.fits')
+    info = {'group': f'{target.target_id}__{inst}', 'target_id': target.target_id, 'instrument': inst,
+            'archive': 'CORALIE_local', 'resolution': res, 'file': None, 'source': os.path.basename(path)}
+    try:
+        with fits.open(path) as h:
+            flux, hd = np.asarray(h[0].data, float).ravel(), h[0].header
+        wave = hd['CRVAL1'] + hd['CDELT1'] * np.arange(flux.size)
+        n_exp = sum(k.startswith('FILE') for k in hd)
+        s = (wave > EW_LO - 30) & (wave < EW_HI + 30) & np.isfinite(flux) & (flux > 0)
+        w, f = wave[s], flux[s]
+        fn, _ = mp._normalise(w, f, np.ones_like(f), width_a=NORM_WIDTH)
+        rv, peak = mp.RVTemplate(mp._grid(), target.tic_teff, target.tic_logg).rv(w, fn)
+        # S/N on the native 0.02 A pixels in the EW range (resampling would correlate neighbouring pixels)
+        snr = _der_snr(fn[(w > EW_LO) & (w < EW_HI)])
+        info.update(n_files=n_exp, n_used=n_exp, rv_median=rv, ccf_peak=float(peak), snr_coadd=snr)
+        if peak < mp.CCF_MIN:
+            info['error'] = f'CCF peak {peak:.2f} < {mp.CCF_MIN}'
+            return info
+        x = np.arange(EW_LO, EW_HI, mp.DWAVE)
+        out = np.interp(x, w / (1 + rv / mp.ef.C_KMS), fn, left=0.0, right=0.0)
+        out = np.where(np.isfinite(out), out, 0.0)
+        hdr = fits.Header()
+        hdr['CRVAL1'], hdr['CDELT1'], hdr['CTYPE1'], hdr['CUNIT1'] = EW_LO, mp.DWAVE, 'AWAV', 'Angstrom'
+        hdr['OBJECT'] = str(target['name']).replace('−', '-').encode('ascii', 'replace').decode()
+        hdr['INSTRUME'], hdr['SPEC_RES'], hdr['NCOMBINE'] = 'CORALIE', int(res), n_exp
+        hdr['SNR'], hdr['RVMED'], hdr['CCFPEAK'], hdr['SRCFILE'] = snr, rv, float(peak), os.path.basename(path)
+        hdr['COMMENT'] = (f'{mode} co-add from the EBLM analysis, shifted to the rest frame and pre-normalised '
+                          f'({NORM_WIDTH:.0f} A) for ARES+MOOG; ew_pipeline.py coralie')
+        os.makedirs(os.path.dirname(out_path), exist_ok=True)
+        fits.PrimaryHDU(out.astype(np.float32), hdr).writeto(out_path, overwrite=True)
+        info['file'] = out_path
+    except Exception as e:
+        info['error'] = repr(e)
+    return info
+
+
+def run_coralie(only=None):
+    """CORALIE07/14 co-adds in $CORALIE_DIR (default ./EBLM_DATA) -> coadd_ew/<target>/CORALIE_R<res>.fits and
+    coadd_ew/index/coadd_coralie.csv, so fit / rescue / collect / adopt treat them like any other co-add.
+    Files are matched to targets by results/coralie_matches.csv (CORALIE name -> target_id)."""
+    import metallicity_pipeline as mp
+    _dirs()
+    mpath = os.path.join(RES, 'coralie_matches.csv')
+    if not os.path.exists(mpath):
+        sys.exit(f'{mpath} not found (CORALIE name -> target_id table)')
+    m = pd.read_csv(mpath).dropna(subset=['target_id'])
+    t = _targets()
+    m = m[m.target_id.isin(t.index)]
+    if only:
+        m = m[m.target_id.isin(only)]
+    jobs, missing = {}, []
+    for mode, (sub, res) in CORALIE_MODES.items():
+        files = {mp.ef.jname(f)[0]: f for f in glob.glob(os.path.join(CORALIE_DIR, sub, '*_combined.fits'))}
+        for r in m[m.instrument == mode].itertuples():
+            f = files.get(r.coralie_name)
+            if f is None:
+                missing.append(f'{mode}/{r.coralie_name}')
+                continue
+            # two CORALIE files matched to one star in one mode: keep the one with more exposures
+            n = sum(k.startswith('FILE') for k in mp.fits.getheader(f))
+            key = (r.target_id, res)
+            if key not in jobs or n > jobs[key][0]:
+                jobs[key] = (n, (f, mode, res, t.loc[r.target_id]))
+    if missing:
+        print(f'{len(missing)} matched CORALIE spectra not found under {CORALIE_DIR}: {", ".join(missing[:5])}...')
+    jobs = [j for _, j in sorted(jobs.values(), key=lambda v: v[1][3].target_id)]
+    print(f'{len(jobs)} CORALIE co-adds to convert, {_workers()} workers', flush=True)
+    with mproc.Pool(_workers()) as pool:
+        out = pd.DataFrame(pool.map(_coralie_worker, jobs, chunksize=1))
+    out.to_csv(os.path.join(EWC, 'index', 'coadd_coralie.csv'), index=False)
+    ok = out.file.notna()
+    print(f'{ok.sum()}/{len(out)} CORALIE co-adds written -> {EWC}')
+    cols = ['group', 'n_used', 'snr_coadd', 'rv_median', 'ccf_peak'] + (['error'] if 'error' in out else [])
+    print(out[cols].round(2).to_string(index=False))
 
 
 def _coadd_index():
@@ -346,13 +447,19 @@ def _run_fits(jobs):
         return pool.map(fit_one, jobs, chunksize=1)
 
 
-def run_fit(task, ntasks, only=None, linelist=None):
+def run_fit(task, ntasks, only=None, linelist=None, instruments=None):
+    """instruments: fit only co-adds whose mode starts with one of these (e.g. CORALIE). Their results go to a
+    separate file (ew_fits_<INSTRUMENTS>_<task>.csv), so earlier fits of the other instruments are kept."""
     home, fasma, bindir = _aresmoog_paths()
     _dirs()
     idx = _coadd_index()
     t = _targets()
     if only:
         idx = idx[idx.target_id.isin(only)]
+    tag = ''
+    if instruments:
+        idx = idx[_inst(idx.group).str.startswith(tuple(instruments))]
+        tag = '-'.join(instruments) + '_'
     idx = idx.sort_values('group').iloc[task::ntasks]
     jobs = []
     for r in idx.itertuples():
@@ -366,7 +473,7 @@ def run_fit(task, ntasks, only=None, linelist=None):
     print(f'task {task}/{ntasks}: fitting {len(jobs)} co-adds with {min(_workers(), max(len(jobs), 1))} workers',
           flush=True)
     out = pd.DataFrame(_run_fits(jobs)) if jobs else pd.DataFrame()
-    out.to_csv(os.path.join(FITS_EW, f'ew_fits_{task:03d}.csv'), index=False)
+    out.to_csv(os.path.join(FITS_EW, f'ew_fits_{tag}{task:03d}.csv'), index=False)
     if len(out):
         print(out.status.value_counts().to_string())
         cols = [c for c in ('group', 'status', 'teff', 'logg', 'feh', 'feh_err', 'vt', 'n_fe1', 'n_fe2', 'seconds')
@@ -547,10 +654,22 @@ def _sweetcat_match(t):
 def _vbroad():
     """Line broadening (rotation + macroturbulence, km/s) per star from the PHOENIX fits (metallicity_pipeline.py)."""
     p = os.path.join(RES, 'metallicity_final.csv')
-    if not os.path.exists(p):
-        print(f'note: {p} not found: no vbroad, so no fast-rotator flag and no rotation cut in the SWEET-Cat offsets')
-        return pd.Series(dtype=float)
-    return pd.read_csv(p).drop_duplicates('target_id').set_index('target_id').vbroad
+    if os.path.exists(p):
+        vb = pd.read_csv(p).drop_duplicates('target_id').set_index('target_id').vbroad
+    else:
+        print(f'note: {p} not found: no vbroad from the ESO/SOPHIE PHOENIX fits')
+        vb = pd.Series(dtype=float)
+    # CORALIE-only EBLMs: vbroad from the earlier CORALIE/HARPS PHOENIX fits (eblm_feh.py), median over spectra
+    mpath = os.path.join(RES, 'coralie_matches.csv')
+    if os.path.exists(OLD_FITS) and os.path.exists(mpath):
+        old = pd.read_csv(OLD_FITS)
+        m = pd.read_csv(mpath).rename(columns={'coralie_name': 'name'})[['name', 'instrument', 'target_id']]
+        old = old.merge(m, on=['name', 'instrument'], how='inner')
+        old = old[old.success.astype(bool)] if 'success' in old else old
+        vb = vb.combine_first(old.groupby('target_id').vbroad.median())
+    if vb.empty:
+        print('note: no vbroad at all, so no fast-rotator flag and no rotation cut in the SWEET-Cat offsets')
+    return vb
 
 
 def _combine(a, b):
@@ -738,14 +857,190 @@ def run_adopt():
     print(f'-> {RES}/feh_adopted.csv, feh_candidates.csv, feh_offsets.csv')
 
 
+# ----------------------------------------------------------------------------- table (for comparison with other work)
+EBLM_LIT = os.path.join(HERE, 'eblm_metallicity_data', 'eblm_literature_feh.csv')
+LIT_ERR_DEFAULT = 0.10          # dex, assumed for a published value quoted without an error (NASA archive)
+VBROAD_SEVERE = 15.0            # km/s; above this ARES+MOOG reads ~0.4 dex low vs SWEET-Cat (see VBROAD_FAST note)
+SOFT_FLAGS = ('fixed_logg', 'snr_lt_50', 'sophie_he', 'teff_outside_4500_6500', 'vt_ge_2.5', 'n_fe2_lt_5',
+              'vbroad_ge_10', 'instrument_tension')
+FLAG_TEXT = {
+    'fixed_logg': 'logg fixed at the TIC value (free fit failed or ran to logg=5)',
+    'snr_lt_50': 'co-add S/N < 50',
+    'sophie_he': 'SOPHIE HE spectrum (empirical -0.12 dex offset corrected; larger error)',
+    'teff_outside_4500_6500': 'Teff outside 4500-6500 K, where the method is validated',
+    'vt_ge_2.5': 'microturbulence >= 2.5 km/s',
+    'n_fe2_lt_5': 'fewer than 5 Fe II lines',
+    'vbroad_ge_10': 'broad lines (vbroad >= 10 km/s): ARES+MOOG tends to read low',
+    'instrument_tension': 'another instrument disagrees by > 3 sigma',
+}
+TABLE_README = """feh_comparison_table.csv: one row per HJ host / EBLM primary with an ARES+MOOG [Fe/H] (ew_pipeline.py table)
+
+Identification
+  target_id, name, sample (HJ / EBLM), pl_name (HJ), ra, dec (deg), tic, gaia_dr2
+This work (ARES+MOOG equivalent widths, SWEET-Cat recipe, via FASMA)
+  feh, feh_err         adopted [Fe/H] (dex); error = FASMA + instrument offset systematic + fixed-logg systematic
+                       + 0.03 dex method floor, in quadrature. Instrument offsets are relative to HARPS (R=115000).
+  teff, logg, vt       spectroscopic parameters of the adopted fit (logg is the TIC value when logg_method=fixed)
+  logg_method          free (spectroscopic) or fixed (TIC logg; used when the free fit failed or ran to logg=5)
+  adopted_instrument   co-add the adopted value comes from (INSTRUMENT_R<resolution>); adopted_snr, adopted_n_spectra
+  instruments_fit      every instrument with a usable fit: instrument=[Fe/H]+-err (free/fixed), offset-corrected
+  instruments_spectra  every instrument we have co-added spectra for (including ones whose fit failed)
+  n_instruments_fit, inst_spread (max - min [Fe/H] over the usable fits)
+  vbroad               line broadening (km/s) from the earlier PHOENIX fits
+Published values
+  sweetcat_feh(_err)   SWEET-Cat homogeneous value (SWFlag=1, same ARES+MOOG method), matched within 5 arcsec
+  eblm_lit_feh(_err), eblm_lit_method, eblm_lit_ref   EBLM / BEBOP papers (preferring ARES+MOOG, then PAWS, then other)
+  nasa_feh             NASA Exoplanet Archive composite st_met (HJ hosts; heterogeneous methods, no error used)
+  lit_feh, lit_feh_err, lit_source   the reference used for the check: SWEET-Cat, else EBLM literature, else NASA
+  lit_diff, lit_nsigma this work - lit_feh, and |lit_diff| / combined error
+Reliability
+  lit_check            agrees (<= 2 sigma), marginal (2-3 sigma), disagrees (> 3 sigma), none (no published value)
+  flags                warning flags (semicolon-separated):
+""" + ''.join(f'                         {k}: {v}\n' for k, v in FLAG_TEXT.items()) + """\
+  reliability          A = no warning flags and no disagreement with the literature
+                       B = some warning flags (see reliability_notes); usable, with care
+                       C = do not trust without checking: disagrees with the literature by > 3 sigma, vbroad >= 15
+                           km/s (ARES+MOOG ~0.4 dex low), [Fe/H] error > 0.15 dex, or 3+ warning flags without
+                           a published value that agrees
+  reliability_notes    the reasons in words
+"""
+
+
+def _eblm_literature():
+    """One published [Fe/H] per EBLM (target_id = 'EBLM_' + name): ARES+MOOG first, then PAWS, then any other
+    method; within a method the smallest error."""
+    if not os.path.exists(EBLM_LIT):
+        print(f'note: {EBLM_LIT} not found: no EBLM literature values')
+        return pd.DataFrame(columns=['eblm_lit_feh', 'eblm_lit_feh_err', 'eblm_lit_method', 'eblm_lit_ref'])
+    lit = pd.read_csv(EBLM_LIT).dropna(subset=['feh'])
+    lit['rank'] = np.where(lit.method.str.startswith('ARES'), 0, np.where(lit.method.str.startswith('PAWS'), 1, 2))
+    lit = lit.sort_values(['name', 'rank', 'feh_err']).drop_duplicates('name')
+    lit.index = 'EBLM_' + lit.name
+    return lit.rename(columns={'feh': 'eblm_lit_feh', 'feh_err': 'eblm_lit_feh_err', 'method': 'eblm_lit_method',
+                               'reference': 'eblm_lit_ref'})[['eblm_lit_feh', 'eblm_lit_feh_err', 'eblm_lit_method',
+                                                              'eblm_lit_ref']]
+
+
+def run_table():
+    """results/feh_adopted.csv + feh_candidates.csv + published values -> results/feh_comparison_table.csv (one row
+    per star with [Fe/H], all instruments, the literature check and a reliability grade) and a column README."""
+    ad_p, cand_p = os.path.join(RES, 'feh_adopted.csv'), os.path.join(RES, 'feh_candidates.csv')
+    if not os.path.exists(ad_p):
+        sys.exit(f'{ad_p} not found: run adopt first')
+    t = _targets()
+    ad = pd.read_csv(ad_p).set_index('target_id')
+    cand = pd.read_csv(cand_p)
+    ad['flags'] = ad['flags'].fillna('')
+
+    # instruments: usable fits (offset-corrected, as adopt used them) and every co-add we have
+    cand['label'] = [f'{r.inst}={r.feh:+.2f}+-{r.feh_err_total:.2f}({"free" if r.method == "free" else "fixed"})'
+                     for r in cand.itertuples()]
+    g = cand.groupby('target_id')
+    inst_fit = g.label.agg('; '.join)
+    spread = g.feh.agg(lambda x: x.max() - x.min())
+    n_inst = g.inst.nunique()
+    idx_files = sorted(glob.glob(os.path.join(EWC, 'index', 'coadd_*.csv')))
+    if idx_files:
+        idx = pd.concat([pd.read_csv(f) for f in idx_files], ignore_index=True).drop_duplicates('group', keep='last')
+        idx = idx[idx.file.notna()]
+        inst_spec = idx.groupby('target_id').group.agg(lambda s: '; '.join(sorted(_inst(s).unique())))
+    else:
+        print(f'note: no co-add index in {EWC}/index: instruments_spectra lists the fitted instruments only')
+        inst_spec = g.inst.agg(lambda s: '; '.join(sorted(s.unique())))
+
+    out = pd.DataFrame(index=ad.index)
+    tt = t.reindex(ad.index)
+    for k in ('name', 'sample', 'pl_name', 'ra', 'dec', 'tic', 'gaia_dr2'):
+        out[k] = tt[k] if k in tt else np.nan
+    out['name'] = out.name.fillna(ad.name)
+    out['sample'] = out['sample'].fillna(ad['sample'])
+    out['feh'], out['feh_err'] = ad.feh.round(3), ad.feh_err.round(3)
+    out['teff'], out['logg'], out['vt'] = ad.teff, ad.logg, ad.vt
+    out['logg_method'] = np.where(ad.method == 'free', 'free', 'fixed')
+    out['adopted_instrument'] = ad.inst
+    out['adopted_snr'] = ad.snr_coadd.round(0)
+    out['adopted_n_spectra'] = ad.n_used
+    out['instruments_fit'] = inst_fit.reindex(ad.index)
+    out['instruments_spectra'] = inst_spec.reindex(ad.index).fillna(out.instruments_fit)
+    out['n_instruments_fit'] = n_inst.reindex(ad.index)
+    out['inst_spread'] = spread.reindex(ad.index).round(3)
+    out['vbroad'] = ad.vbroad.round(1)
+
+    # published values
+    out = out.join(_sweetcat_match(tt.dropna(subset=['ra', 'dec'])).rename(
+        columns={'sc_feh': 'sweetcat_feh', 'sc_feh_err': 'sweetcat_feh_err'}))
+    out = out.join(_eblm_literature())
+    out['nasa_feh'] = tt['st_met'] if 'st_met' in tt else np.nan
+    src = np.select([out.sweetcat_feh.notna(), out.eblm_lit_feh.notna(), out.nasa_feh.notna()],
+                    ['SWEET-Cat', 'EBLM literature', 'NASA archive'], '')
+    out['lit_feh'] = out.sweetcat_feh.combine_first(out.eblm_lit_feh).combine_first(out.nasa_feh)
+    lit_err = np.select([src == 'SWEET-Cat', src == 'EBLM literature'],
+                        [out.sweetcat_feh_err, out.eblm_lit_feh_err], LIT_ERR_DEFAULT)
+    out['lit_feh_err'] = np.where(src == '', np.nan, np.where(np.isfinite(lit_err.astype(float)), lit_err, LIT_ERR_DEFAULT))
+    out['lit_source'] = np.where(src == 'EBLM literature', 'EBLM lit: ' + out.eblm_lit_ref.fillna(''), src)
+    out['lit_diff'] = (out.feh - out.lit_feh).round(3)
+    out['lit_nsigma'] = (out.lit_diff.abs() / np.hypot(out.feh_err, out.lit_feh_err)).round(1)
+    out['lit_check'] = np.select([out.lit_feh.isna(), out.lit_nsigma <= 2, out.lit_nsigma <= 3],
+                                 ['none', 'agrees', 'marginal'], 'disagrees')
+
+    # reliability grade
+    out['flags'] = ad['flags']
+    grades, notes = [], []
+    for r in out.itertuples():
+        fl = [f for f in r.flags.split(';') if f]
+        severe, why = [], []
+        if r.lit_check == 'disagrees':
+            severe.append(f'disagrees with {r.lit_source} ({r.lit_feh:+.2f}) by {r.lit_diff:+.2f} dex '
+                          f'({r.lit_nsigma:.1f} sigma)')
+        if r.vbroad >= VBROAD_SEVERE:
+            severe.append(f'very broad lines (vbroad {r.vbroad:.0f} km/s): ARES+MOOG ~0.4 dex low')
+        if r.feh_err > 0.15:
+            severe.append(f'large error ({r.feh_err:.2f} dex)')
+        if len(fl) >= 3 and r.lit_check != 'agrees':     # a published value that agrees outweighs the flag count
+            severe.append(f'{len(fl)} warning flags')
+        why = [FLAG_TEXT.get(f, f) for f in fl
+               if not (f == 'vbroad_ge_10' and r.vbroad >= VBROAD_SEVERE)]
+        if r.lit_check == 'marginal':
+            why.append(f'marginal vs {r.lit_source} ({r.lit_diff:+.2f} dex, {r.lit_nsigma:.1f} sigma)')
+        if r.lit_check == 'agrees':
+            why.append(f'agrees with {r.lit_source} ({r.lit_diff:+.2f} dex)')
+        if r.lit_check == 'none' and r.n_instruments_fit == 1:
+            why.append('no published value and a single instrument: not independently checked')
+        grade = 'C' if severe else ('B' if fl or r.lit_check == 'marginal' else 'A')
+        grades.append(grade)
+        notes.append('; '.join(severe + why))
+    out['reliability'], out['reliability_notes'] = grades, notes
+
+    out = out.reset_index().rename(columns={'index': 'target_id'}).sort_values(['sample', 'target_id'])
+    path = os.path.join(RES, 'feh_comparison_table.csv')
+    out.to_csv(path, index=False)
+    with open(os.path.join(RES, 'feh_comparison_table_README.txt'), 'w') as f:
+        f.write(TABLE_README)
+    print(f'{len(out)} stars -> {path} (+ feh_comparison_table_README.txt)\n')
+    print(out.groupby(['sample', 'reliability']).size().unstack(fill_value=0).to_string(), '\n')
+    print(out.groupby(['sample', 'lit_check']).size().unstack(fill_value=0).to_string(), '\n')
+    chk = out[out.lit_check != 'none']
+    for (smp, s), d in chk.groupby(['sample', 'lit_source']):
+        if smp == 'EBLM' and s.startswith('EBLM lit'):
+            continue
+        print(f'{smp} vs {s}: n={len(d)}, median diff {d.lit_diff.median():+.3f}, '
+              f'robust rms {1.4826 * np.median(np.abs(d.lit_diff - d.lit_diff.median())):.3f} dex')
+    d = chk[chk.lit_source.str.startswith('EBLM lit')]
+    if len(d):
+        print(f'EBLM vs EBLM literature: n={len(d)}, median diff {d.lit_diff.median():+.3f}, '
+              f'robust rms {1.4826 * np.median(np.abs(d.lit_diff - d.lit_diff.median())):.3f} dex')
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('stage', choices=['manifest', 'coadd', 'fit', 'collect', 'sun-test', 'rescue', 'adopt'])
+    p.add_argument('stage', choices=['manifest', 'coadd', 'coralie', 'fit', 'collect', 'sun-test', 'rescue',
+                                     'adopt', 'table'])
     p.add_argument('--no-calib', action='store_true',
                    help='rescue: skip the fixed-logg calibration fits on converged HARPS co-adds')
     p.add_argument('--targets', help='manifest: CSV of custom targets (name, ra, dec, tic_teff, tic_logg, ...)')
     p.add_argument('--instruments', default=None,
-                   help='comma-separated instruments (manifest default: HARPS; coadd default: all in the manifest)')
+                   help='comma-separated instruments (manifest default: HARPS; coadd default: all in the manifest; '
+                        'fit: mode prefixes to fit, e.g. CORALIE, default all)')
     p.add_argument('--max-per-group', type=int, default=MAX_PER_GROUP)
     p.add_argument('--force', action='store_true', help='manifest: allow overwriting an existing targets.csv')
     p.add_argument('--task', type=int, default=None, help='array task index (default: $SLURM_ARRAY_TASK_ID or 0)')
@@ -763,14 +1058,18 @@ def main():
         run_manifest(a.targets, inst or ('HARPS',), a.max_per_group, a.force)
     elif a.stage == 'coadd':
         run_coadd(*_task_args(a), only=only, instruments=inst)
+    elif a.stage == 'coralie':
+        run_coralie(only=only)
     elif a.stage == 'fit':
-        run_fit(*_task_args(a), only=only, linelist=a.linelist)
+        run_fit(*_task_args(a), only=only, linelist=a.linelist, instruments=inst)
     elif a.stage == 'collect':
         run_collect(a.compare)
     elif a.stage == 'rescue':
         run_rescue(*_task_args(a), only=only, calib=not a.no_calib)
     elif a.stage == 'adopt':
         run_adopt()
+    elif a.stage == 'table':
+        run_table()
     else:
         run_sun_test()
 

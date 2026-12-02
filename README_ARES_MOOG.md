@@ -112,6 +112,44 @@ STAGES="fit collect" sbatch -c 32 hpc/ew.sbatch                 # refit without 
 Every stage can be rerun. To redo a stage from scratch, delete its output folder first (`coadd_ew/`, `ew_fits/` or
 `ew_fits_fixlogg/`).
 
+### Adding the CORALIE spectra
+
+The CORALIE co-adds from the earlier EBLM analysis aren't in any archive, so they come from the laptop. The
+`coralie` stage converts them to the same format as the other co-adds:
+- It shifts each one to the rest frame using a fresh cross-correlation.
+- It cuts the spectrum to 4450–6900 Å and pre-normalises it.
+- It names the groups `CORALIE_R55000` (CORALIE07) and `CORALIE_R60000` (CORALIE14).
+
+Spectra with a weak cross-correlation peak (< 0.3) are rejected. After this, `fit`, `rescue`, `collect` and `adopt`
+treat CORALIE like any other instrument. `adopt` measures CORALIE's offset from HARPS and from SWEET-Cat, pooling the
+two modes if either has fewer than 5 overlap stars.
+
+1. Copy the data (~440 MB, outside `$HOME`) and the two tables, from the laptop:
+
+   ```bash
+   cd ~/Desktop/Programming/Astro192/AST_192_Fall26
+   rsync -av EBLM_DATA/combined_s1d_eblm07 EBLM_DATA/combined_s1d_eblm14 \
+       ndahle01@login.pax.tufts.edu:/cluster/tufts/martinlab/ndahle01/metallicity/coralie/
+   rsync -av eblm_metallicity_data/eblm_spectroscopic_fits.csv ndahle01@login.pax.tufts.edu:~/Astro192/eblm_metallicity_data/
+   rsync -av metallicity_hpc_data/results/coralie_matches.csv \
+       ndahle01@login.pax.tufts.edu:/cluster/tufts/martinlab/ndahle01/metallicity/results/
+   ```
+
+   `eblm_spectroscopic_fits.csv` supplies vbroad for the CORALIE-only stars, which have no PHOENIX fit in
+   `metallicity_final.csv`.
+
+2. Convert and fit only the CORALIE co-adds. This takes about an hour on 32 cores.
+
+   ```bash
+   CORALIE_DIR=$METAL_ROOT/coralie INSTRUMENTS=CORALIE STAGES="coralie fit collect" sbatch -c 32 hpc/ew.sbatch
+   ```
+
+   `INSTRUMENTS=CORALIE` makes `fit` skip every other co-add and write to its own file
+   (`ew_fits/ew_fits_CORALIE_000.csv`), so the existing fits are kept.
+
+3. Rerun job 2 so the rescue fits and the adopted values include CORALIE:
+   `STAGES="rescue collect adopt" sbatch hpc/ew.sbatch`.
+
 ## 4. Check the run
 
 - **The end of each job log:** `tail -50 ew_<jobid>.log`.
@@ -144,8 +182,9 @@ Then open `Metallicity_ARES_MOOG.ipynb` and run all cells. It reads:
 
 ## Known limitations
 
-- **CORALIE is missing.** CORALIE spectra aren't in the ESO or SOPHIE archives, so ~100 EBLMs that the PHOENIX
-  analysis has are missing from this one.
+- **CORALIE needs its own step.** CORALIE spectra aren't in the ESO or SOPHIE archives. They're added from the
+  laptop with the `coralie` stage (see "Adding the CORALIE spectra"). Most of the ~170 CORALIE-only EBLMs rotate
+  fast or have low S/N; only about 10–25 are expected to give reliable values.
 - **Fast rotators (vbroad ≥ 10 km/s) read 0.2–0.4 dex low** compared with SWEET-Cat. They are flagged
   `vbroad_ge_10`.
 - **About 29% of free fits fail** and are rescued with logg fixed. Those stars are flagged `fixed_logg`.
