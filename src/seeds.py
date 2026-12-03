@@ -108,7 +108,9 @@ DR4 = {"dr4_B_feh02": CHUNKS + (99,),            # main: +-0.2 dex matched contr
        "dr4_x_eblm": CHUNKS + (99,),             # EBLM cross-check
        "dr4_x_ruwe": CHUNKS + (99,),             # RUWE < 1.4 added
        "dr4_x_nobinary": CHUNKS + (99,),         # all binary-solution stars removed from hosts and field
-       "dr4_x_stdorigin": CHUNKS + (99,)}        # standard (all_source_astrometry) origin only, hosts and field (E84)
+       "dr4_x_stdorigin": CHUNKS + (99,),        # standard (all_source_astrometry) origin only, hosts and field (E84)
+       "dr4_x_hostcuts_astro": CHUNKS + (99,),   # labelled check: astrometric host cuts only (E87 item 1)
+       "dr4_x_rv_dr4": CHUNKS + (99,)}           # check: Gaia DR4 host RVs in place of the frozen ones (E87 item 2)
 
 REGISTRY = _reg()
 REGISTRY.update(DR3X)
