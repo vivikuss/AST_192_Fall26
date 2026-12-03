@@ -3683,3 +3683,47 @@ gitignored.
     the `source_id` range.
 - **No host or EBLM velocity has been computed.** Following the user's rule, the run stops before the main test
   and lists for the user the points the frozen text does not settle (see the user report of this date).
+
+**E87. Interpretation of gaps in the frozen DR4 text, decided before computing any host or EBLM velocity**
+(2026-12-03; user decisions on the open points of E86). `PREREG_dr4_wasp_2026-12-03.txt` is not edited. These rules
+fill gaps the frozen text leaves; where the frozen text is explicit, it governs.
+1. **Host cuts.**
+   - **Main:** the literal reading of section 4 ("identical for hosts and field"). Every listed cut applies to
+     the hosts with the field's rule: parallax/error > 10 from the origin table; visibility_periods_used > 8
+     (E84 rule); rv_nb_transits > 5; BP/RP flux_over_error > 10; cut 2; UWE and gof_al < 3 (standard solutions
+     only); rebuilt excess with 0.015; MS as frozen.
+   - **Labelled check:** the frozen convention, with astrometric cuts only for hosts. These are frozen host cuts
+     1–4 in their DR4 form: parallax/error > 10; cut 2; visibility_periods_used > 8 (E84 rule); UWE (standard
+     only). gof_al (cut 5) is not a host cut in the frozen convention, so it is left out. MS as frozen.
+   - Before any velocity, the hosts kept by each reading are counted from a DR4 host query of cut columns only
+     (no velocity values) and reported.
+2. **Host RV.**
+   - As frozen (D6, E54 item 10): the archive `st_radv` under the D6 rule, else the Gaia DR3 RV.
+   - "Gaia DR4 as a check": Δ recomputed with the Gaia DR4 `radial_velocity` for every host that has one, in
+     place of the frozen RV, on the same matching. This is reported as a check only.
+3. **Field excludes known planet hosts (D17).**
+   - The three frozen Phase 1 host lists (`hj_table1`, `hj`, `longp`) are mapped to DR4 through
+     `gaiadr4.dr3_neighbourhood` (closest probable match; public ids only), together with the 107 WASP hosts'
+     DR4 ids (E81). Every match is removed from the field.
+4. **Field RV for orbit solutions.**
+   - For field stars whose `radial_velocity_origin` is an NSS table, `gaia_source.radial_velocity` is compared
+     with that solution's `center_of_mass_velocity`.
+   - Where they differ, `center_of_mass_velocity` is fetched for those stars and used, as the frozen text
+     specifies. The run does not stop for this.
+5. **"RUWE < 1.4 added" (sensitivity):** applied to standard solutions only, consistent with the main rule.
+6. **"All binary-solution stars removed" (sensitivity):** a star is removed from hosts and field alike if
+   `non_single_star` ≠ 0 or its `astrometry_origin` or `radial_velocity_origin` is an NSS table.
+7. **Hu et al. method (σ_W, exploratory):** not run. It needs the deferred Method A field, which has not been
+   downloaded; it is reported as not run.
+8. **EBLM cross-check (exploratory, after the main test):**
+   - Each EBLM's DR4 `center_of_mass_velocity` is compared with its frozen CORALIE systemic velocity. The median
+     difference and a robust scatter (1.4826 × MAD) are reported as aggregates only; per-star values stay in
+     `data/private/`.
+   - If the two agree within uncertainties, the EBLM-vs-field Δ is recomputed with the Gaia values. "Agree"
+     means |median difference| < 1 km/s (its bootstrap 95 % interval is reported), and the robust scatter of
+     (difference ÷ combined error) is ≤ 2.
+   - Why the 1 km/s bound and not "the interval contains 0": a small Gaia–CORALIE zero-point offset would fail
+     the interval test without mattering for dispersions of about 40 km/s (user decision, before the push).
+9. **Iterations:** 40,000 control samples and 40,000 bootstrap resamples for every run, main and non-main, as
+   the `dr4_*` labels are registered (chunks 0–7, tail 99).
+- **No host or EBLM kinematics** until the user confirms the push of this entry.
