@@ -3741,3 +3741,12 @@ fill gaps the frozen text leaves; where the frozen text is explicit, it governs.
   `data/private/dr4_wasp/empty_pool_<label>.csv` (gitignored).
 - Code: `src/dr4_wasp.run` (it replaces the STOP that guarded this case).
 - **No host kinematics had been computed when this was decided.** The field download was still running.
+
+**E89. Hold guard before the main test** (2026-12-03; user request; set before any host kinematics).
+- After the host counts, the main test waits for the user if any of these holds:
+  - fewer than 90 hosts remain under the literal reading;
+  - any of the 107 hosts has no DR4 row;
+  - the number of hosts passing the MQ metallicity filter differs from the Stage 0 count (106).
+- **Mechanism:** `dr4_wasp.host_counts` writes `data/processed/dr4_wasp/HOLD_main_test.json` with the reasons,
+  and `dr4_wasp.main_run` refuses to start while that file exists or the recorded reasons are not empty.
+- The field preparation does not depend on the hold: it computes no host kinematics.

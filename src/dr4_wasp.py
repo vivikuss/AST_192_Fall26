@@ -31,6 +31,7 @@ PREREG = ROOT / "PREREG_dr4_wasp_2026-12-03.txt"
 OUT = ROOT / "data" / "processed" / "dr4_wasp"
 PRIV = ROOT / "data" / "private" / "dr4_wasp"
 FIELD_PROC = FB.ROOT_DIR / "processed"
+HOLD = OUT / "HOLD_main_test.json"                    # written by host_counts when the user's guard trips
 STD = s.STANDARD
 N = 40000
 WINDOW = 0.2
@@ -161,14 +162,30 @@ def apply_steps(h, steps):
 def host_counts():
     """E87 item 1: hosts kept by each reading. Uses cut columns, presence of an RV and [M/H]; no velocity."""
     cfg = config.load()
+    g = pd.read_csv(s._paths("wasp107_dr4_frozen_rows")[0])
+    n_rows = int(host_ids()["dr4_source_id"].isin(g["source_id"]).sum())
     h = host_table(cfg)
-    out = {"n_start": len(h)}
+    out = {"n_start": len(h), "n_with_dr4_row": n_rows, "n_mq_all_107": int(h["mh"].notna().sum())}
     for rd in ("literal", "astrometric"):
         m, rows = apply_steps(h, host_steps(h, cfg, rd))
         out[rd] = {"steps": rows, "n_final": int(m.sum()),
                    "n_final_standard_origin": int((m & h["astrometry_origin"].eq(STD)).sum())}
+    # user guard (2026-12-03): hold the main test for the user if any of these holds
+    why = []
+    if out["literal"]["n_final"] < 90:
+        why.append(f"literal reading keeps {out['literal']['n_final']} < 90 hosts")
+    if n_rows != 107:
+        why.append(f"{107 - n_rows} of the 107 hosts have no DR4 row")
+    if out["n_mq_all_107"] != 106:
+        why.append(f"{out['n_mq_all_107']} hosts pass the MQ filter, not the Stage 0 count 106")
+    out["hold"] = why
     OUT.mkdir(parents=True, exist_ok=True)
     json.dump(out, open(OUT / "host_counts.json", "w"), indent=1)
+    if why:
+        json.dump({"hold": why}, open(HOLD, "w"), indent=1)
+        log(f"HOLD before the main test: {why}")
+    elif HOLD.exists():
+        HOLD.unlink()
     return out
 
 
@@ -399,6 +416,9 @@ def run(h, f, cfg, label, window=WINDOW, components=False, comp_label=None):
 def main_run():
     cfg = config.load()
     seeds.require_frozen_dr4()
+    hc = json.load(open(OUT / "host_counts.json"))
+    if HOLD.exists() or hc.get("hold") != []:
+        raise SystemExit(f"HOLD: the main test waits for the user ({HOLD}): {hc.get('hold')}")
     h0 = host_table(cfg)
     kinematics.add_kinematics(h0, cfg, rv_col="rv")
     f = pd.read_pickle(FIELD_PROC / "field_ms.pkl")
