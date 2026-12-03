@@ -366,13 +366,18 @@ def sampler(h, f, cfg, window):
 
 def run(h, f, cfg, label, window=WINDOW, components=False, comp_label=None):
     smp, c = sampler(h, f, cfg, window)
-    empty = int((smp.pool_sizes == 0).sum())
-    if empty:
-        raise SystemExit(f"STOP [{label}]: {empty} host(s) have no field candidate at all; the frozen text does not "
-                         "say whether to drop them before the z weights (E71 practice) or leave them to D13b.")
+    empty = smp.pool_sizes == 0
+    if empty.any():
+        # E88: a host with no field candidate at all (colour + window, usable field) is dropped BEFORE the z
+        # weights are computed, as in E70/E71; names go to data/private/dr4_wasp/ only
+        PRIV.mkdir(parents=True, exist_ok=True)
+        h.loc[empty, ["name"]].assign(label=label).to_csv(PRIV / f"empty_pool_{label}.csv", index=False)
+        h = h[~empty].reset_index(drop=True)
+        smp, c = sampler(h, f, cfg, window)
+        assert (smp.pool_sizes > 0).all()
     P, ctl, hst, full = mc(smp, c, label)
     bidx = boot_idx(label, smp.n_host, cfg)
-    r = {"label": label, "n_hosts": smp.n_host, "window_dex": window, "n_usable_field": int(smp.n_usable),
+    r = {"label": label, "n_hosts": smp.n_host, "n_dropped_empty_pool": int(empty.sum()), "window_dex": window, "n_usable_field": int(smp.n_usable),
          "pool_size_median": float(np.median(smp.pool_sizes)), "pool_size_min": int(smp.pool_sizes.min()),
          "hosts_in_empty_bins": int(smp.bin_info["n_hosts_in_empty_bins"]),
          "iters_with_unmatched_host": int((P < 0).any(axis=1).sum()),

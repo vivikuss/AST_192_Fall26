@@ -3727,3 +3727,17 @@ fill gaps the frozen text leaves; where the frozen text is explicit, it governs.
 9. **Iterations:** 40,000 control samples and 40,000 bootstrap resamples for every run, main and non-main, as
    the `dr4_*` labels are registered (chunks 0–7, tail 99).
 - **No host or EBLM kinematics** until the user confirms the push of this entry.
+
+**E88. Empty-pool hosts: interpretation decided before computing host kinematics** (2026-12-03; user decision).
+`PREREG_dr4_wasp_2026-12-03.txt` is not edited.
+- **Gap:** the frozen text says only "Hosts unmatched in an iteration are dropped from both sides (D13b)". It does
+  not say what happens to a host that has no field candidate at all.
+- **Rule:** a host with no field candidate within the colour tolerance and the ±0.2 dex [M/H] window (in the
+  usable field) is dropped **before the z weights are computed**, as in E70/E71. The z weights and distance
+  quintiles then come from the remaining hosts.
+- The same rule applies to every run (main, checks, sensitivity, exploratory), each with its own window and
+  samples.
+- **Reported:** the number dropped per run (`n_dropped_empty_pool`). Names go only to
+  `data/private/dr4_wasp/empty_pool_<label>.csv` (gitignored).
+- Code: `src/dr4_wasp.run` (it replaces the STOP that guarded this case).
+- **No host kinematics had been computed when this was decided.** The field download was still running.
