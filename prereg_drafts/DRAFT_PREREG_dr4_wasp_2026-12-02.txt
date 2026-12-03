@@ -1,7 +1,5 @@
-DRAFT pre-registration: WASP HJ hosts vs metallicity-matched field in Gaia DR4, project 08
-DRAFT, NOT FROZEN (DECISIONS E82-E84; revision 3, 2026-12-02). Every choice is PROPOSED until the user freezes it.
-To freeze: move to the repository root as PREREG_dr4_wasp_<date>.txt with a .sha256, commit, push. No dr4_* stream
-runs before that.
+Pre-registration: WASP HJ hosts vs metallicity-matched field in Gaia DR4, project 08
+DRAFT, NOT FROZEN (DECISIONS E82-E84; revision 4, 2026-12-03). Every choice is ADOPTED 2026-12-03 until the user freezes it.
 
 1. Question. After matching on metallicity, are WASP hot-Jupiter hosts still kinematically colder than matched
    field stars in Gaia DR4?
@@ -12,15 +10,15 @@ runs before that.
        -3.49 [-7.53, +0.42] (E72);
      - the U-component hint (E76), orbits (E78) and the teammate [Fe/H] (E65-E70).
    - DR4, hosts and EBLMs: IDs, positions, G, colours, parallaxes, binarity/origin flags, GSP-Spec [M/H] pass
-     counts, and the schema (E79-E83). No host or EBLM velocity.
+     counts, and the schema (E79-E84). No host or EBLM velocity.
    - DR4, field: random-slice rows downloaded (field RVs included) to count rows. No field UVW or dispersion was
      computed.
 3. Sample. The 107 WASP hosts of frozen amendment 1, DR4 IDs from the Stage 0 crossmatch (E81).
    - Hosts without a [M/H] passing 5 are dropped and counted, never replaced. Checked: 106 of 107 pass (E83).
-4. Data rules (PROPOSED; identical for hosts and field).
+4. Data rules (ADOPTED 2026-12-03; identical for hosts and field).
    - Astrometry from the table astrometry_origin points to: COALESCE(gaia_source, the NSS solution of the
      JerkColour / OrbitalPoorlyConstrained / AstroSpectroSB2 known issue). Field queries use the same rule.
-   - Origins (PROPOSED, E84; open question for the advisor): stars of every astrometry_origin are included.
+   - Origins (ADOPTED 2026-12-03, E84; decided before freezing, 2026-12-03): stars of every astrometry_origin are included.
      parallax / parallax_error > 10 uses the parallax and error of the origin table. The fit-quality cuts (UWE,
      astrometric_gof_al) apply to standard (all_source_astrometry) solutions only; for a non-standard origin,
      DPAC's acceptance of that solution stands in for them (chi2 / ruwe are blank there). Same rule for hosts
@@ -45,7 +43,7 @@ runs before that.
    - HS19-style (BP-RP)0 within 0.025 mag, with z-histogram thinning (50 pc bins) joint with distance bins (the
      hosts' distance quintiles, as frozen sensitivity D2).
    - In addition, |[M/H]field - [M/H]host| <= 0.2 dex in mh_gspspec_calib.
-   - Quality filter, PROPOSED: the "Medium Quality" selection of the DR4 documentation, section 16.3.4. It is the
+   - Quality filter, ADOPTED 2026-12-03: the "Medium Quality" selection of the DR4 documentation, section 16.3.4. It is the
      GS condition plus:
      - Teff_cal > 3500 K and 0 < logg_cal < 5;
      - errors Teff < 375 K, logg < 0.5, [M/H] < 0.25;
@@ -96,7 +94,7 @@ runs before that.
    - At N = 92: power to exclude 0 is 0.86 for an HS19-sized deficit and 0.36 for -3.49; 80 % at 6.1 km/s.
    - If the DR3 matched value is right, no single case is likely. The interval contains 0 with probability about
      0.6 (cases 4 + 5).
-   - The DR4 field is deeper than DR3's (slice median G 15.0), so the proxy may misstate DR4 precision.
+   - The DR4 field is deeper than DR3's (shrunk-field median G 14.5), so the proxy may misstate DR4 precision.
 10. Seeds and guard.
    - Labels in src/seeds.py: dr4_B_feh02 (chunks 0-7, bootstrap 99); dr4_x_B_nofeh, dr4_x_comp_boot, dr4_x_A_hu,
      dr4_x_eblm, dr4_x_ruwe, dr4_x_nobinary, dr4_x_stdorigin. The collision tests pass.

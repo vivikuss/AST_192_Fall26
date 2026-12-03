@@ -3649,3 +3649,13 @@ gitignored.
 - **Operations:**
   - Logouts at 21:14 and 21:35 failed (RemoteDisconnected); the 21:20 logout succeeded. No job is running.
   - The cache holds 12 complete queries. The E83 status note said 11; there were 10.
+
+**E85. Decision to freeze the DR4 pre-registration** (2026-12-03; user decision).
+- "Decision to freeze the DR4 pre-registration made 2026-12-03, after sharing the planned choices with the group.
+  No changes to the draft."
+- **Draft revision 4** (wording only; no rule or number changed):
+  - title "Pre-registration:";
+  - the "To freeze" instructions removed;
+  - "PROPOSED" → "ADOPTED 2026-12-03", and "open question for the advisor" → "decided before freezing, 2026-12-03";
+  - disclosure cites E79–E84;
+  - section 9 gives the shrunk-field median G 14.5.
