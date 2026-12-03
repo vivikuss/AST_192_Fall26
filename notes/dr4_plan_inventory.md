@@ -417,6 +417,18 @@ None of these is made here. Where DR3 practice exists, it is cited.
 34. The order of operations that keeps hosts and EBLMs blind: freeze, then the field, then the host DR4
     velocities.
 
+**G. Open questions for the advisor (E84)**
+35. Non-standard astrometry origins (PROPOSED in the draft, user's choice; to confirm with the advisor).
+    - Main rule: include stars of every `astrometry_origin`, with parallax/error from the origin table.
+    - The fit-quality cuts (UWE, `astrometric_gof_al`) apply to standard (`all_source_astrometry`) solutions only.
+      For a non-standard origin, DPAC's acceptance of that solution stands in for them.
+    - The same rule applies to hosts (98 standard, 9 non-standard) and field.
+    - Sensitivity check (exploratory): standard-origin stars only, hosts and field.
+    - Is accepting DPAC's NSS/environment solution an adequate substitute for the HS19 fit-quality cuts?
+36. `visibility_periods_used` is 0 in `gaia_source` for every non-standard origin. The draft takes the
+    `all_source_astrometry` value instead, and waives the cut where that is 0 or missing. This was my choice; the
+    user did not specify it.
+
 ## 5. Documentation answers (Stage 0 addition; schema and documentation only)
 
 Answered from the column listing (`archive_inventory.json`) and the documentation pages linked below, read on

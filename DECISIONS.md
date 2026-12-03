@@ -3602,3 +3602,47 @@ Host-side reads were colour, G, l/b, parallax and GSP-Spec columns. Per-star fil
   - Last job: field_nss_cols cf13a915-ee90-11f1-983c-bc97e148b76b-O, COMPLETED and cached.
   - The guard allowlists one non-velocity column, `rvs_spec_sig_to_noise` (spectrum S/N, needed by the MQ
     filter). Aliasing a forbidden column to that name is still refused.
+
+**E84. Non-standard astrometry origins: cause found, rule set (PROPOSED), shrunk field re-estimated** (2026-12-02;
+user decision on the rule). Field-only queries; no host or EBLM velocity, RV or dispersion was queried or computed.
+Host reads were limited to `astrometry_origin` and the E83 GSP-Spec columns already cached. Per-star files are
+gitignored.
+- **Diagnosis** (authenticated, 1/2000 slice; `origin_cols` 21:02–21:14, `nonstd_cuts` 21:14–21:21):
+  - Besides the about 3,500 NSS-origin stars, the field holds `gaia_source_environment` (40,716 per 10⁶),
+    `crowded_field_source` (5,147), `nss_multiple_orbits` (11) and `nss_vim_fl` (1) origins. E83's shrunk query
+    kept none of them.
+  - E83's suspect was wrong. `parallax_over_error` is filled wherever `gaia_source.parallax` is, and the NSS
+    joins recover the rest (1,484 `na`, 265 `nt`).
+  - **Cause:** `gaia_source.visibility_periods_used` is **0** (a placeholder, not null) for every non-standard
+    origin, so cut 3 (> 8) removed all 4,514 non-standard stars with an RV. The parallax test alone keeps 3,871
+    of them.
+  - `ruwe` is blank for every non-standard origin. `astrometric_chi2_al` is blank for the NSS origins.
+    `astrometric_gof_al` is blank for `gaia_source_environment` and `nss_multiple_orbits`.
+- **Rule (user decision, PROPOSED in the draft, open question for the advisor):**
+  - Include stars of every astrometry origin.
+  - parallax/error > 10 uses the origin table's parallax and error, computed per source on the server.
+  - UWE/RUWE cuts apply to standard (`all_source_astrometry`) solutions only. For non-standard origins, DPAC's
+    acceptance of the solution stands in for the fit-quality cut.
+  - The same rule applies to hosts (98 standard, 9 non-standard: 7 acceleration, 1 two-body, 1 environment) and
+    field.
+  - Sensitivity (EXPLORATORY): standard origin only, hosts and field. New label `dr4_x_stdorigin`; collision
+    tests pass.
+- **Choices made here that the user did not specify** (flagged in the draft and in notes §4 G):
+  1. `astrometric_gof_al` < 3 is also treated as a fit-quality cut, standard only. Literally, only UWE/RUWE were
+     named, but gof is blank for some non-standard origins and would drop them, against "include every origin".
+  2. Cut 3 for non-standard origins uses `all_source_astrometry.visibility_periods_used`, waived where it is 0 or
+     missing. In the re-run slice every non-standard star has it ≥ 14, so the waiver removes or keeps nothing.
+  3. Cut 2 (`mean_parallax_factor_al`, from `all_source_astrometry`) applies to every origin where filled; it is
+     filled for all non-standard rows in the slice.
+- **Field query:** the server applies cut 3 to standard rows only and downloads the `all_source_astrometry` value
+  as `vpu_agis`. Old cache kept outside the repository; new job 5266c805-eec0-11f1-983c-bc97e148b76b-O,
+  21:22–21:35, 6,689 rows.
+- **Re-estimate** (`data/processed/dr4_stage0/field_slice_b_shrunk_estimate.json`):
+  - **Main rule:** 5,534 rows after local cuts ≈ **11.07 M rows, 2.17 GB** (server rows 13.4 M, 2.6 GB). By
+    origin: 4,626 standard, 478 two-body, 377 acceleration, 45 environment, 8 multiple orbits (16 %
+    non-standard). 1,458 pass GSP-Spec MQ. Median G 14.5. Free disk 21 GiB.
+  - **Standard only:** 4,626 rows ≈ 9.25 M, 1.81 GB, exactly the E83 figures (consistency check). 1,152 pass MQ.
+  - **Hosts passing MQ:** 106 under the main rule; 97 under standard only.
+- **Operations:**
+  - Logouts at 21:14 and 21:35 failed (RemoteDisconnected); the 21:20 logout succeeded. No job is running.
+  - The cache holds 12 complete queries. The E83 status note said 11; there were 10.

@@ -107,7 +107,8 @@ DR4 = {"dr4_B_feh02": CHUNKS + (99,),            # main: +-0.2 dex matched contr
        "dr4_x_A_hu": ((),),                      # Hu et al. method (one stream of 10,000 draws)
        "dr4_x_eblm": CHUNKS + (99,),             # EBLM cross-check
        "dr4_x_ruwe": CHUNKS + (99,),             # RUWE < 1.4 added
-       "dr4_x_nobinary": CHUNKS + (99,)}         # all binary-solution stars removed from hosts and field
+       "dr4_x_nobinary": CHUNKS + (99,),         # all binary-solution stars removed from hosts and field
+       "dr4_x_stdorigin": CHUNKS + (99,)}        # standard (all_source_astrometry) origin only, hosts and field (E84)
 
 REGISTRY = _reg()
 REGISTRY.update(DR3X)

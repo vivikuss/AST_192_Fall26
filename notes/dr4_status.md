@@ -1,7 +1,7 @@
-# DR4 status (2026-12-02, end of day)
+# DR4 status (2026-12-02, updated 21:40 after E84)
 
 The draft pre-registration is **NOT frozen**. No host or EBLM velocity, RV or dispersion has been queried or
-computed in DR4. Decisions: E79–E83. Draft: `prereg_drafts/DRAFT_PREREG_dr4_wasp_2026-12-02.txt` (revision 2).
+computed in DR4. Decisions: E79–E84. Draft: `prereg_drafts/DRAFT_PREREG_dr4_wasp_2026-12-02.txt` (revision 3).
 
 ## Done
 - **Stage 0 inventory, host crossmatch and field test slice** (E79–E81): `notes/dr4_plan_inventory.md`.
@@ -19,27 +19,20 @@ computed in DR4. Decisions: E79–E83. Draft: `prereg_drafts/DRAFT_PREREG_dr4_wa
   - the probability table (N = 92 / 106) as the power statement;
   - the RV rule and the shrunk field rule.
 - **Method A field:** deferred (exploratory only).
+- **Non-standard astrometry origins (E84): resolved.**
+  - Cause: `gaia_source.visibility_periods_used` is 0 for every non-standard origin, so cut 3 removed them all.
+  - Rule (user decision, PROPOSED, advisor question in notes §4 G): every origin included; parallax/error from the
+    origin table; fit-quality cuts on standard solutions only. Sensitivity: standard origin only.
+  - Re-run shrunk slice: main rule ≈ 11.07 M rows / 2.17 GB after local cuts (16 % non-standard); standard only
+    ≈ 9.25 M / 1.81 GB. Hosts passing MQ: 106 (main) / 97 (standard only).
 
 ## Pending (in this order)
-1. **NSS-origin stars in the field (blocks the freeze).**
-   - The shrunk query returned 0 field stars with NSS astrometry. The slice holds 1,484 `nss_acceleration_astro`
-     (parallax null in `gaia_source`, 1,181 with RV) and 2,039 `nss_two_body_orbit` rows
-     (`field_nss_cols_ri1000000`).
-   - Suspects: `gaia_source.parallax_over_error` null for NSS-origin rows (the `g.` branch of the poe test fails),
-     or the OR-branch evaluation of the NSS joins.
-   - Next step: a small authenticated query on `random_index < 10⁶ AND astrometry_origin <> 'all_source_astrometry'`
-     selecting `parallax`, `parallax_over_error`, `na.parallax`, `nt.parallax` (field only) to see which is null.
-     Then compute the poe as parallax/parallax_error per source (no COALESCE arithmetic: ESA rejects it).
-2. **UWE for NSS-origin stars.** `astrometric_chi2_al` and `ruwe` are null for all of them, so cut 4 as written
-   drops them (hosts too). Decide: take the UWE equivalent from the NSS table (e.g. `gof`), or apply cut 4 only to
-   AGIS solutions. Same rule for hosts and field. Then update draft section 4.
-3. **Re-run the shrunk slice** after the fix (`python -m src.dr4_stage0 e83`; delete
-   `data/raw/gaia_dr4/field_slice_b_shrunk_ri1000000.*` first, because the cache is keyed on the query text and a
-   changed query re-fetches anyway). Re-estimate rows and disk.
-4. **User review of the draft** (E82 choices list; E83 corrections), then the freeze: move the file to the
-   repository root as `PREREG_dr4_wasp_<date>.txt`, add a `.sha256`, commit, push. The `dr4_*` seeds refuse to run
-   until that is on origin/victoria-barriola-08.
-5. Only after the freeze: the full field download and any host velocity.
+1. **User review of the draft** (revision 3): E82 choices, E83 corrections, E84 rule and the three E84 choices the
+   user did not specify (gof as a fit-quality cut; cut 3 from `all_source_astrometry`; cut 2 where filled). Advisor
+   question: notes §4 item 35.
+2. **Freeze:** move the file to the repository root as `PREREG_dr4_wasp_<date>.txt`, add a `.sha256`, commit,
+   push (the user pushes). The `dr4_*` seeds refuse to run until that is on origin/victoria-barriola-08.
+3. Only after the freeze: the full field download (about 13.4 M server rows, 2.6 GB) and any host velocity.
 
 ## How to resume
 - Environment: `ast192-hj` (`/Users/victoriabarriola/miniforge3/envs/ast192-hj/bin/python`), from the 08
@@ -48,10 +41,8 @@ computed in DR4. Decisions: E79–E83. Draft: `prereg_drafts/DRAFT_PREREG_dr4_wa
   end. Run long ones under `caffeinate -i` with `nohup`. Login drops (RemoteDisconnected) are retried
   automatically.
 - **Cache:** `data/raw/gaia_dr4/<name>.csv.gz` + `.adql` (sha1 of the query text). A completed query is never
-  re-sent. Nothing is partial: no `.tmp` files at shutdown. All 11 cached queries are complete.
-- **Server-side state at shutdown:** no job running.
-  - The last job, `cf13a915-ee90-11f1-983c-bc97e148b76b-O` (field_nss_cols), COMPLETED and is cached.
-  - The orphaned job `07cedaa5-ee84-11f1-983c-bc97e148b76b-O` was removed at 15:18.
-  - Logouts at 14:39, 15:29, 15:41 and 15:47 did not complete (dropped connections / shutdown interrupt). Those
-    server sessions expire on their own; no local session is open.
+  re-sent. **12 complete queries**, no `.tmp` files (the E83 note said 11; there were 10). The E83 shrunk slice
+  was replaced by the E84 one.
+- **Server-side state:** no job running. Last job 5266c805-eec0-11f1-983c-bc97e148b76b-O (E84 shrunk slice),
+  COMPLETED and cached. The 21:14 and 21:35 logouts failed (RemoteDisconnected); those sessions expire on their own.
 - Logs (untracked): `logs/dr4_stage0.log` and `logs/dr4_stage0_*.stdout`.

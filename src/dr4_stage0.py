@@ -695,6 +695,9 @@ def prefreeze():
         return a.result(), b.result()
 
 
+STANDARD = "all_source_astrometry"
+
+
 def q_slice_b(p):
     """Method B field, shrunk server-side (E83): RV published in gaia_source, astrometry from the origin table,
     the shared cuts, (BP-RP) within the hosts' dereddened range (+ tolerance; + max reddening on the red side),
@@ -704,14 +707,20 @@ def q_slice_b(p):
                "g.radial_velocity_origin", "g.rv_nb_transits", "g.phot_g_mean_mag", "g.phot_g_mean_flux",
                "g.phot_bp_mean_flux", "g.phot_rp_mean_flux", "g.bp_rp", "g.visibility_periods_used",
                "g.astrometric_chi2_al", "g.astrometric_n_good_obs_al", "g.astrometric_gof_al", "g.ruwe",
-               "g.astrometry_origin", "g.astrometric_params", "a.mean_parallax_factor_al", "f.non_single_star",
+               "g.astrometry_origin", "g.astrometric_params", "a.mean_parallax_factor_al",
+               "a.visibility_periods_used AS vpu_agis", "f.non_single_star",
                "g.rvs_spec_sig_to_noise"] + GSP_COLS)
     # ESA's ADQL parser rejects arithmetic or comparisons on COALESCE(...) (E83), so each source is tested on its
     # own; the NSS joins only exist for the known-issue solution types, whose gaia_source parallax is null.
-    poe = ("(g.parallax_over_error > 10 OR na.parallax / na.parallax_error > 10 "
+    # E84: parallax/error from the origin table for every origin. gaia_source.parallax_over_error is blank for
+    # non-standard origins, so it is computed per source (plain division parses; COALESCE arithmetic does not).
+    poe = ("(g.parallax / g.parallax_error > 10 OR na.parallax / na.parallax_error > 10 "
            "OR nt.parallax / nt.parallax_error > 10)")
     plx = f"(g.parallax > {p['plx_min']:.5f} OR na.parallax > {p['plx_min']:.5f} OR nt.parallax > {p['plx_min']:.5f})"
-    where = ["g.radial_velocity IS NOT NULL", poe, "g.visibility_periods_used > 8",
+    # E84: gaia_source.visibility_periods_used is 0 (a placeholder) for every non-standard origin, so cut 3 is
+    # applied on the server to standard solutions only; non-standard rows are judged locally (b_local_steps).
+    vpu = f"(g.visibility_periods_used > 8 OR g.astrometry_origin <> '{STANDARD}')"
+    where = ["g.radial_velocity IS NOT NULL", poe, vpu,
              "g.rv_nb_transits > 5", "g.phot_bp_mean_flux_over_error > 10", "g.phot_rp_mean_flux_over_error > 10",
              f"g.bp_rp >= {p['bp_lo']:.4f}",
              "(" + " OR ".join(f"(ABS(g.b) >= {x['b_lo']} AND ABS(g.b) < {x['b_hi']} AND g.bp_rp <= {x['bp_hi']:.4f})"
@@ -722,6 +731,79 @@ def q_slice_b(p):
             "LEFT JOIN gaiadr4.all_source_flags AS f ON f.source_id = g.source_id "
             "LEFT JOIN gaiadr4.ap_rvs AS s ON s.source_id = g.source_id "
             f"WHERE g.random_index < {SLICE_K} AND {' AND '.join(where)}")
+
+
+def b_local_steps(df, standard_only=False):
+    """Method B local cuts on the shrunk field, rule E84 (PROPOSED). Main rule: every astrometry origin; the
+    fit-quality cuts (cut 4 UWE, cut 5 gof_al) apply to standard solutions only, DPAC's acceptance of a
+    non-standard solution standing in for them. Sensitivity (standard_only=True): standard-origin stars only."""
+    std = df["astrometry_origin"] == STANDARD
+    nonstd_pass = ~std
+    E, c2 = excess_factor(df), df["bp_rp"] ** 2
+    steps = [("server (shrunk) WHERE", pd.Series(True, index=df.index))]
+    if standard_only:
+        steps.append(("standard origin only (sensitivity)", std))
+    steps += [
+        ("cut 2 mean_parallax_factor_al (standard; non-standard where filled)",
+         df["mean_parallax_factor_al"].between(-0.23, 0.36, inclusive="neither")
+         | (nonstd_pass & df["mean_parallax_factor_al"].isna())),
+        ("cut 3 vpu > 8 (non-standard: all_source_astrometry value; waived where 0 or missing)",
+         std | (df["vpu_agis"] > 8) | df["vpu_agis"].fillna(0).eq(0)),
+        ("cut 4 UWE n-5 (standard only)", uwe_ok(df, 5).fillna(False) | nonstd_pass),
+        ("cut 5 gof_al < 3 (standard only)", (df["astrometric_gof_al"] < 3).fillna(False) | nonstd_pass),
+        ("cut 8 rebuilt excess 0.015", (E > 1.0 + 0.015 * c2) & (E < 1.3 + 0.06 * c2))]
+    return steps
+
+
+def estimate_b_shrunk():
+    """Rows and disk for the shrunk Method B field under rule E84 (main and standard-only sensitivity)."""
+    from . import config, extinction
+    df = pd.read_csv(_paths(f"field_slice_b_shrunk_ri{SLICE_K}")[0])
+    scale = N_GAIA_SOURCE / SLICE_K
+    p = json.load(open(OUT / "shrink_params.json"))
+    buf = io.BytesIO()
+    with gzip.GzipFile(fileobj=buf, mode="wb") as gz:
+        gz.write(df.to_csv(index=False).encode())
+    bpr = buf.tell() / max(len(df), 1)
+    out = {"slice": f"random_index < {SLICE_K} (1/{scale:.0f})", "rule": "E84 (PROPOSED)",
+           "rows_server": len(df), "rows_server_full": int(round(len(df) * scale)),
+           "astrometry_origin_server_rows": df["astrometry_origin"].value_counts().to_dict(),
+           "bytes_per_row_gz": round(bpr, 1), "disk_gb_server_rows": round(bpr * len(df) * scale / 1e9, 2)}
+    cfg = config.load()
+    d = df.copy()
+    d["dist_pc"] = 1000.0 / d["parallax"]
+    d = extinction.deredden(d, cfg)
+    in_range = d["bp_rp0"].between(p["host_bp_rp0_min"] - COLOUR_TOL, p["host_bp_rp0_max"] + COLOUR_TOL)
+    mq, _ = mq_pass(df)
+    for key, so in (("main", False), ("standard_only", True)):
+        m, res = pd.Series(True, index=df.index), []
+        for lab, s in b_local_steps(df, so):
+            m = m & s.fillna(False)
+            res.append({"step": lab, "rows_slice": int(m.sum()), "rows_full_est": int(round(m.sum() * scale))})
+        f = df[m]
+        out[key] = {"steps": res, "final_rows_slice": int(m.sum()),
+                    "final_rows_full_est": int(round(m.sum() * scale)),
+                    "disk_gb_after_local_cuts": round(bpr * m.sum() * scale / 1e9, 2),
+                    "final_by_origin": f["astrometry_origin"].value_counts().to_dict(),
+                    "final_dereddened_in_host_range": int((in_range & m).sum()),
+                    "final_with_rv": int(f["radial_velocity"].notna().sum()),
+                    "gspspec_mq_pass_final": int((mq & m).sum()),
+                    "median_g_final": float(f["phot_g_mean_mag"].median())}
+    json.dump(out, open(OUT / "field_slice_b_shrunk_estimate.json", "w"), indent=1, default=str)
+    return out
+
+
+def q_origin_cols():
+    """E84 diagnosis, field only: per astrometry_origin, how many rows have each column a Method B cut uses, and
+    whether the row has an all_source_astrometry entry. Counts only."""
+    cnt = ["g.parallax", "g.parallax_error", "g.parallax_over_error", "g.astrometric_n_good_obs_al",
+           "g.astrometric_chi2_al", "g.astrometric_gof_al", "g.ruwe", "g.visibility_periods_used",
+           "g.phot_bp_mean_flux_over_error", "g.phot_rp_mean_flux_over_error", "g.bp_rp",
+           "a.source_id", "a.mean_parallax_factor_al", "na.parallax", "nt.parallax"]
+    sel = ", ".join(f"COUNT({c}) AS n_{c.replace('.', '_')}" for c in cnt)
+    return (f"SELECT g.astrometry_origin, COUNT(*) AS n, {sel} FROM gaiadr4.gaia_source AS g {ASTRO_JOINS} "
+            "LEFT JOIN gaiadr4.all_source_astrometry AS a ON a.source_id = g.source_id "
+            f"WHERE g.random_index < {SLICE_K} GROUP BY g.astrometry_origin")
 
 
 COLOUR_TOL = 0.025          # frozen matching tolerance in (BP-RP)0 (D12)
@@ -813,6 +895,30 @@ if __name__ == "__main__":
              f"WHERE g.random_index < {SLICE_K} GROUP BY g.astrometry_origin")
         with session():
             print(query(q, f"field_nss_cols_ri{SLICE_K}").to_string(index=False))
+    elif cmd == "origin_cols":
+        # E84: which cut columns are blank per astrometry_origin (field only, counts only, no velocity)
+        with session():
+            print(query(q_origin_cols(), f"field_origin_cols_ri{SLICE_K}").to_string(index=False))
+    elif cmd == "nonstd_cuts":
+        # E84: field stars with a non-standard astrometry origin and a published RV; cut columns only (no velocity
+        # values), to see which server cut removes them
+        q = ("SELECT g.source_id, g.astrometry_origin, g.l, g.b, g.bp_rp, g.phot_g_mean_mag, "
+             "g.parallax, g.parallax_error, na.parallax AS na_parallax, na.parallax_error AS na_parallax_error, "
+             "nt.parallax AS nt_parallax, nt.parallax_error AS nt_parallax_error, g.rv_nb_transits, "
+             "g.visibility_periods_used, g.phot_bp_mean_flux_over_error, g.phot_rp_mean_flux_over_error "
+             f"FROM gaiadr4.gaia_source AS g {ASTRO_JOINS} "
+             f"WHERE g.random_index < {SLICE_K} AND g.astrometry_origin <> '{STANDARD}' "
+             "AND g.radial_velocity IS NOT NULL")
+        with session():
+            print(len(query(q, f"field_nonstd_cuts_ri{SLICE_K}")))
+    elif cmd == "slice_b_e84":
+        # E84: rerun the shrunk slice with the origin-table parallax/error rule, then estimate locally
+        p = json.load(open(OUT / "shrink_params.json"))
+        with session():
+            query(q_slice_b(p), f"field_slice_b_shrunk_ri{SLICE_K}")
+        print(json.dumps(estimate_b_shrunk(), indent=1, default=str))
+    elif cmd == "estimate_b":
+        print(json.dumps(estimate_b_shrunk(), indent=1, default=str))
     elif cmd == "report":
         print(json.dumps(report(), indent=1, default=str))
     else:

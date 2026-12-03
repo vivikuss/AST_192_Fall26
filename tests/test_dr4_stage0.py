@@ -94,5 +94,15 @@ def test_guard_refuses_systemic_velocity_columns():
         raise AssertionError(f"{col} not refused")
 
 
+def test_slice_b_poe_uses_origin_table_division():
+    """E84: parallax_over_error is blank for non-standard origins, so the field rule divides per source."""
+    p = {"plx_min": 1.0, "bp_lo": 0.4, "bands": [{"b_lo": 0, "b_hi": 90.0001, "bp_hi": 3.0}]}
+    q = s.q_slice_b(p)
+    assert "g.parallax_over_error" not in q
+    assert "(g.visibility_periods_used > 8 OR g.astrometry_origin <> 'all_source_astrometry')" in q
+    for pre in ("g", "na", "nt"):
+        assert f"{pre}.parallax / {pre}.parallax_error > 10" in q
+
+
 if __name__ == "__main__":
     unittest.main()
