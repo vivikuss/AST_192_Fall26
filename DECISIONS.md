@@ -3667,3 +3667,19 @@ gitignored.
   - The `dr4_*` seed streams stay refused until the freeze commit is on origin/victoria-barriola-08 (the user
     pushes).
   - No field download and no host or EBLM velocity until the push is confirmed.
+
+## Gaia DR4, frozen analysis (after the push of the freeze commit, 2026-12-03)
+
+**E86. Post-freeze run started; STOP for questions the frozen text leaves open** (2026-12-03; user request).
+- **Guard:** `seeds.require_frozen_dr4()` passes. `PREREG_dr4_wasp_2026-12-03.txt` is present, matches its
+  `.sha256`, is committed, and its freeze commit is on origin/victoria-barriola-08.
+- **Field download started** (`src/dr4_field_b.py`; authenticated ESA, at most 2 jobs, E57 back-off,
+  `caffeinate -i`).
+  - The query is the frozen E84 slice query; only `random_index < 10⁶` is replaced by a `source_id` range
+    (checked as string identity).
+  - 96 top ranges, split in half if a job runs longer than 1 h. Leaves are kept in `~/data/dr4_field_b/`,
+    outside the repository.
+  - Completeness check: a server COUNT(*) per leaf against the cached rows, duplicates, and full coverage of
+    the `source_id` range.
+- **No host or EBLM velocity has been computed.** Following the user's rule, the run stops before the main test
+  and lists for the user the points the frozen text does not settle (see the user report of this date).
