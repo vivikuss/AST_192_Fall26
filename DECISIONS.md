@@ -3627,11 +3627,14 @@ gitignored.
     field.
   - Sensitivity (EXPLORATORY): standard origin only, hosts and field. New label `dr4_x_stdorigin`; collision
     tests pass.
-- **Choices made here that the user did not specify** (flagged in the draft and in notes §4 G):
+- **Choices made here that the user did not specify** (flagged in the draft and in notes §4 G; the user accepted 1
+  and 3 and changed 2):
   1. `astrometric_gof_al` < 3 is also treated as a fit-quality cut, standard only. Literally, only UWE/RUWE were
      named, but gof is blank for some non-standard origins and would drop them, against "include every origin".
-  2. Cut 3 for non-standard origins uses `all_source_astrometry.visibility_periods_used`, waived where it is 0 or
-     missing. In the re-run slice every non-standard star has it ≥ 14, so the waiver removes or keeps nothing.
+  2. Cut 3 for non-standard origins uses `all_source_astrometry.visibility_periods_used`. **User decision (after
+     review):** a non-standard star is EXCLUDED where that value is 0 or missing; the first version skipped the
+     cut there instead. In the re-run slice every non-standard star has it ≥ 14, so neither version changes
+     the counts (estimate re-run after the change: unchanged).
   3. Cut 2 (`mean_parallax_factor_al`, from `all_source_astrometry`) applies to every origin where filled; it is
      filled for all non-standard rows in the slice.
 - **Field query:** the server applies cut 3 to standard rows only and downloads the `all_source_astrometry` value

@@ -27,8 +27,8 @@ computed in DR4. Decisions: E79–E84. Draft: `prereg_drafts/DRAFT_PREREG_dr4_wa
     ≈ 9.25 M / 1.81 GB. Hosts passing MQ: 106 (main) / 97 (standard only).
 
 ## Pending (in this order)
-1. **User review of the draft** (revision 3): E82 choices, E83 corrections, E84 rule and the three E84 choices the
-   user did not specify (gof as a fit-quality cut; cut 3 from `all_source_astrometry`; cut 2 where filled). Advisor
+1. **User review of the draft** (revision 3): E82 choices, E83 corrections, E84 rule (the three E84 choices are settled:
+   gof standard-only and cut 2 where filled accepted; cut 3 excludes non-standard stars with no AGIS value). Advisor
    question: notes §4 item 35.
 2. **Freeze:** move the file to the repository root as `PREREG_dr4_wasp_<date>.txt`, add a `.sha256`, commit,
    push (the user pushes). The `dr4_*` seeds refuse to run until that is on origin/victoria-barriola-08.

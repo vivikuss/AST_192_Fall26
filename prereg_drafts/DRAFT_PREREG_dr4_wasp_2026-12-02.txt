@@ -27,7 +27,7 @@ runs before that.
      (98 standard, 9 non-standard) and field.
    - Cuts: astrometric_gof_al < 3 (standard only); parallax / parallax_error > 10; and the ported HS19 cuts:
      - visibility_periods_used > 8 (gaia_source holds 0 for every non-standard origin; for those, the
-       all_source_astrometry value, waived where it is 0 or missing; E84); rv_nb_transits > 5;
+       all_source_astrometry value; a star is excluded where it is 0 or missing; E84); rv_nb_transits > 5;
        BP/RP flux_over_error > 10;
      - UWE with n-5 (literal; standard only); cut 2 restored (-0.23 < mean_parallax_factor_al < 0.36);
      - excess rebuilt as (f_BP+f_RP)/f_G with 0.015.

@@ -747,8 +747,8 @@ def b_local_steps(df, standard_only=False):
         ("cut 2 mean_parallax_factor_al (standard; non-standard where filled)",
          df["mean_parallax_factor_al"].between(-0.23, 0.36, inclusive="neither")
          | (nonstd_pass & df["mean_parallax_factor_al"].isna())),
-        ("cut 3 vpu > 8 (non-standard: all_source_astrometry value; waived where 0 or missing)",
-         std | (df["vpu_agis"] > 8) | df["vpu_agis"].fillna(0).eq(0)),
+        ("cut 3 vpu > 8 (non-standard: all_source_astrometry value; excluded where 0 or missing)",
+         std | (df["vpu_agis"] > 8).fillna(False)),
         ("cut 4 UWE n-5 (standard only)", uwe_ok(df, 5).fillna(False) | nonstd_pass),
         ("cut 5 gof_al < 3 (standard only)", (df["astrometric_gof_al"] < 3).fillna(False) | nonstd_pass),
         ("cut 8 rebuilt excess 0.015", (E > 1.0 + 0.015 * c2) & (E < 1.3 + 0.06 * c2))]

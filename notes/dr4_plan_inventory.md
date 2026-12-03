@@ -426,8 +426,8 @@ None of these is made here. Where DR3 practice exists, it is cited.
     - Sensitivity check (exploratory): standard-origin stars only, hosts and field.
     - Is accepting DPAC's NSS/environment solution an adequate substitute for the HS19 fit-quality cuts?
 36. `visibility_periods_used` is 0 in `gaia_source` for every non-standard origin. The draft takes the
-    `all_source_astrometry` value instead, and waives the cut where that is 0 or missing. This was my choice; the
-    user did not specify it.
+    `all_source_astrometry` value instead, and a star is excluded where that is 0 or missing (user decision,
+    E84; the first version skipped the cut there).
 
 ## 5. Documentation answers (Stage 0 addition; schema and documentation only)
 
