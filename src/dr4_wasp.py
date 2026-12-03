@@ -431,6 +431,79 @@ def main_run():
     return res
 
 
+# ----------------------------------------------------------------------------- EBLM cross-check (E87 item 8)
+def q_eblm(ids):
+    return ("SELECT g.source_id, g.radial_velocity_origin, nto.center_of_mass_velocity AS com_nt, "
+            "nto.center_of_mass_velocity_error AS com_nt_err, rto.center_of_mass_velocity AS com_rt, "
+            "rto.center_of_mass_velocity_error AS com_rt_err FROM gaiadr4.gaia_source AS g "
+            "LEFT JOIN gaiadr4.nss_two_body_orbit AS nto ON nto.source_id = g.source_id "
+            "AND g.radial_velocity_origin = 'nss_two_body_orbit' "
+            "LEFT JOIN gaiadr4.rvs_two_body_orbit AS rto ON rto.source_id = g.source_id "
+            "AND g.radial_velocity_origin = 'rvs_two_body_orbit' "
+            f"WHERE g.source_id IN ({', '.join(str(int(i)) for i in ids)})")
+
+
+def eblm_fetch():
+    r = pd.read_csv(s.OUT / "hosts186_dr3_dr4.csv", usecols=["sample", "name", "dr4_source_id"])
+    r = r[r["sample"] == "EBLM"]
+    assert len(r) == 79
+    with s.session():
+        s.query(q_eblm(r["dr4_source_id"]), "eblm79_dr4_com")
+
+
+def eblm_crosscheck():
+    """DR4 center_of_mass_velocity (the orbit solution radial_velocity_origin points to, as E87 item 4) vs the
+    frozen CORALIE gamma. Aggregates only; per-system values go to data/private/dr4_wasp/."""
+    from . import eblm_kinematics as EK
+    cfg = config.load()
+    r = pd.read_csv(s.OUT / "hosts186_dr3_dr4.csv", usecols=["sample", "name", "dr4_source_id"])
+    r = r[r["sample"] == "EBLM"].reset_index(drop=True)
+    g = pd.read_csv(s._paths("eblm79_dr4_com")[0])
+    g["com"] = g["com_nt"].where(g["radial_velocity_origin"].eq("nss_two_body_orbit"), g["com_rt"])
+    g["com_err"] = g["com_nt_err"].where(g["radial_velocity_origin"].eq("nss_two_body_orbit"), g["com_rt_err"])
+    multi = int(g["source_id"].duplicated(keep=False).sum())
+    g = g.drop_duplicates("source_id", keep=False)
+    gam = pd.read_csv(EK.GAMMA)
+    gam = gam[gam["variant"] == "primary"].set_index("name")
+    r["key"] = r["name"].str.replace("EBLM ", "", regex=False)
+    r = r.merge(g[["source_id", "com", "com_err", "radial_velocity_origin"]], left_on="dr4_source_id",
+                right_on="source_id", how="left")
+    r["gamma"] = r["key"].map(gam["gamma"]).where(r["key"].map(gam["flag"]).eq("ok"))
+    r["gamma_err"] = r["key"].map(gam["sigma_gamma"])
+    ok = r["com"].notna() & r["gamma"].notna()
+    d = (r.loc[ok, "com"] - r.loc[ok, "gamma"]).to_numpy(float)
+    ce = np.sqrt(r.loc[ok, "com_err"] ** 2 + r.loc[ok, "gamma_err"] ** 2).to_numpy(float)
+    rng = seeds.dr4_rng("dr4_x_eblm", 99, seed=cfg["seed"])
+    bm = np.median(d[rng.integers(0, len(d), (N, len(d)))], axis=1)
+    z = d / ce
+    rob = lambda x: float(1.4826 * np.median(np.abs(x - np.median(x))))
+    out = {"n_eblm": len(r), "n_with_dr4_com": int(r["com"].notna().sum()), "n_compared": int(ok.sum()),
+           "n_multiple_solutions_dropped": multi,
+           "rv_origin_counts": r["radial_velocity_origin"].fillna("none").value_counts().to_dict(),
+           "median_diff_kms": float(np.median(d)), "median_diff_ci95": C.ci(bm),
+           "robust_scatter_diff_kms": rob(d), "robust_scatter_diff_over_err": rob(z)}
+    out["agree"] = bool(abs(out["median_diff_kms"]) < 1.0 and out["robust_scatter_diff_over_err"] <= 2.0)
+    PRIV.mkdir(parents=True, exist_ok=True)
+    r.to_csv(PRIV / "eblm_com_vs_gamma.csv", index=False)
+    if out["agree"]:
+        t = pd.read_csv(ROOT / "data" / "eblm" / "targets_eblm4.csv", dtype={"source_id": "Int64"})
+        t["rv"] = t["name"].map(r.set_index("name")["com"])
+        t["rv_err"] = t["name"].map(r.set_index("name")["com_err"])
+        t["rv_kind"], t["rv_ref"] = "gamma", "Gaia DR4 center_of_mass_velocity (E87 item 8)"
+        p = PRIV / "targets_eblm4_dr4com.csv"
+        t.to_csv(p, index=False)
+        from . import pipeline
+        e, _, _ = pipeline.target_sample(cfg, p, "eblm4")
+        fld, _ = EK.field(cfg, t["source_id"].dropna())
+        n = cfg["monte_carlo"]["n_iter"]
+        blk, _ = EK.primary_block(e, fld, cfg, "dr4_x_eblm", n, n, ["z", "dist_pc"])
+        out["eblm_vs_field_gaia_com"] = {"n": blk["n"], "delta": blk["B"]["delta_hat"], "ci95": blk["B"]["ci95"],
+                                         "control_median": blk["control_median"],
+                                         "frozen_reference": "EBLM primary +0.50 [-4.23, +4.71] (79, CORALIE gamma)"}
+    json.dump(out, open(OUT / "eblm_crosscheck.json", "w"), indent=1, default=float)
+    return out
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     if cmd == "hosts_fetch":
@@ -445,5 +518,9 @@ if __name__ == "__main__":
         print(json.dumps(process_field(), indent=1))
     elif cmd == "main":
         main_run()
+    elif cmd == "eblm_fetch":
+        eblm_fetch()
+    elif cmd == "eblm":
+        print(json.dumps(eblm_crosscheck(), indent=1, default=float))
     else:
         print(__doc__)
