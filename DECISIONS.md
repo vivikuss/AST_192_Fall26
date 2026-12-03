@@ -3659,3 +3659,11 @@ gitignored.
   - "PROPOSED" → "ADOPTED 2026-12-03", and "open question for the advisor" → "decided before freezing, 2026-12-03";
   - disclosure cites E79–E84;
   - section 9 gives the shrunk-field median G 14.5.
+- **Freeze:** revision 4 saved as `PREREG_dr4_wasp_2026-12-03.txt` at the repository root, with only the status
+  header changed to "FROZEN 2026-12-03".
+  - SHA-256 `06df4e2072ed54b795851bcd6dd5a9f9695e8aa20e9e85bb48318e5d6073e13e`
+    (`PREREG_dr4_wasp_2026-12-03.sha256`).
+  - The three earlier frozen files still match their hashes. Tests 87/87.
+  - The `dr4_*` seed streams stay refused until the freeze commit is on origin/victoria-barriola-08 (the user
+    pushes).
+  - No field download and no host or EBLM velocity until the push is confirmed.

@@ -1,6 +1,6 @@
 # DR4 status (2026-12-02, updated 21:40 after E84)
 
-The draft pre-registration is **NOT frozen**. No host or EBLM velocity, RV or dispersion has been queried or
+**FROZEN 2026-12-03** as `PREREG_dr4_wasp_2026-12-03.txt` (E85; SHA-256 `06df4e20…`), not yet pushed. No host or EBLM velocity, RV or dispersion has been queried or
 computed in DR4. Decisions: E79–E84. Draft: `prereg_drafts/DRAFT_PREREG_dr4_wasp_2026-12-02.txt` (revision 3).
 
 ## Done
@@ -27,12 +27,9 @@ computed in DR4. Decisions: E79–E84. Draft: `prereg_drafts/DRAFT_PREREG_dr4_wa
     ≈ 9.25 M / 1.81 GB. Hosts passing MQ: 106 (main) / 97 (standard only).
 
 ## Pending (in this order)
-1. **User review of the draft** (revision 3): E82 choices, E83 corrections, E84 rule (the three E84 choices are settled:
-   gof standard-only and cut 2 where filled accepted; cut 3 excludes non-standard stars with no AGIS value). Advisor
-   question: notes §4 item 35.
-2. **Freeze:** move the file to the repository root as `PREREG_dr4_wasp_<date>.txt`, add a `.sha256`, commit,
-   push (the user pushes). The `dr4_*` seeds refuse to run until that is on origin/victoria-barriola-08.
-3. Only after the freeze: the full field download (about 13.4 M server rows, 2.6 GB) and any host velocity.
+1. **Push** (the user): the freeze commit must reach origin/victoria-barriola-08. Until then the `dr4_*` seeds
+   refuse to run.
+2. After the push is confirmed: the full field download (about 13.4 M server rows, 2.6 GB) and any host velocity.
 
 ## How to resume
 - Environment: `ast192-hj` (`/Users/victoriabarriola/miniforge3/envs/ast192-hj/bin/python`), from the 08
