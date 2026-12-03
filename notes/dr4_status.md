@@ -1,7 +1,8 @@
-# DR4 status (2026-12-02, updated 21:40 after E84)
+# DR4 status (updated 2026-12-03, after the freeze, E85)
 
-**FROZEN 2026-12-03** as `PREREG_dr4_wasp_2026-12-03.txt` (E85; SHA-256 `06df4e20…`), not yet pushed. No host or EBLM velocity, RV or dispersion has been queried or
-computed in DR4. Decisions: E79–E84. Draft: `prereg_drafts/DRAFT_PREREG_dr4_wasp_2026-12-02.txt` (revision 3).
+**FROZEN 2026-12-03** as `PREREG_dr4_wasp_2026-12-03.txt` (E85; SHA-256 `06df4e20…`), not yet pushed.
+No host or EBLM velocity, RV or dispersion has been queried or computed in DR4. Decisions: E79–E85. Last draft:
+`prereg_drafts/DRAFT_PREREG_dr4_wasp_2026-12-02.txt` (revision 4).
 
 ## Done
 - **Stage 0 inventory, host crossmatch and field test slice** (E79–E81): `notes/dr4_plan_inventory.md`.
