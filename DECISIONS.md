@@ -3795,3 +3795,50 @@ implementation of E87 item 4).
   orbit-RV star is left without a COM. This applies the frozen rule as written; the frozen text is unchanged.
 - **Timing:** the main test had started on the old field. It was stopped seconds later, before it wrote anything,
   and no host kinematics or Δ was seen. Field preparation and the main test were then rerun.
+
+**E93. DR4 frozen analysis: results** (2026-12-04; PREREG_dr4_wasp_2026-12-03.txt, run with the E87–E92
+interpretations).
+- **Inputs:**
+  - field: 13,684,892 server rows → 11,338,223 after local cuts → 734 removed under D17 → 10,347,695
+    main-sequence stars, of which 2,151,157 have MQ [M/H];
+  - 20,874 orbit-solution RVs were replaced by their center_of_mass_velocity (E87 item 4, E92);
+  - usable field for the sampler: 4,166,808;
+  - hosts (literal reading): 98. None was dropped for an empty pool (E88); the minimum pool size is 2,786.
+- **Main test** (`dr4_B_feh02`; HS19 eq. 1; 40,000 control samples):
+  - Δ = −2.38 km/s (host 37.29, control median 39.67);
+  - H 95 % [−6.30, +1.39]; J 95 % [−9.87, +4.42];
+  - **Case 4 on H** (J gives case 5; H decides). Frozen sentence: "Case 4 excludes an HS19-sized deficit after
+    matching. It does not exclude a smaller one: a deficit about half HS19's size (e.g. the DR3 matched -3.49
+    km/s) stays inside such an interval unless Delta comes out above about +0.5 km/s (N = 106)."
+- **Labelled checks** (E87; no decision):
+  - astrometric-cuts-only host reading: 105 hosts, Δ −1.63, H [−5.39, +1.98], J [−8.87, +4.94] (4 / 5);
+  - Gaia DR4 host RVs: 98 of 98 have one; Δ −2.42, H [−6.33, +1.30], J [−9.94, +4.39] (4 / 5).
+- **Sensitivity, standard origin only** (hosts and field; exploratory): 90 hosts, Δ −1.71, H [−5.82, +2.26],
+  J [−9.50, +5.38] (4 / 5).
+- **Exploratory** (no decision attached):
+  - RUWE < 1.4 added (standard only): 98 hosts, Δ −2.36, H [−6.25, +1.37].
+  - All binary-solution stars removed: 79 hosts, Δ −1.28, H [−5.80, +3.03].
+  - σ_tot: Δ −3.30, H [−8.07, +1.15], J [−13.22, +4.89].
+  - Components, Δ (H):
+    - U −3.35 [−7.58, +0.61];
+    - V −1.13 [−5.54, +3.38];
+    - W +0.13 [−3.95, +4.00];
+    - r_U − r_W −0.10 [−0.36, +0.15].
+  - Upper |U| quantiles, fractional deficit (H):
+    - p75 −0.096 [−0.184, +0.023];
+    - p90 −0.121 [−0.316, +0.013];
+    - p95 −0.173 [−0.308, +0.050].
+  - Unmatched baseline (no [M/H] window): Δ −7.48, H [−11.39, −3.72], J [−18.98, +0.88]. The same hosts have a
+    ~5 km/s smaller deficit once matched, as in DR3.
+  - Hu et al. σ_W: not run (deferred Method A field; E87 item 7).
+- **EBLM cross-check** (E87 item 8; aggregates only, per-system values in data/private):
+  - Gaia COM was compared with the frozen CORALIE γ for 66 of 79 EBLMs. The other 13 have RV origin
+    `all_source_rvs`, so no COM.
+  - Median difference +0.37 km/s, bootstrap 95 % [+0.23, +0.63]; robust scatter 0.55 km/s; robust scatter of
+    difference ÷ combined error 1.57. Agree under the E87 test.
+  - EBLM vs field Δ with Gaia COM: +0.04 [−5.21, +4.81] (n = 66). Frozen reference: EBLM primary +0.50
+    [−4.23, +4.71] (79, CORALIE γ).
+  - **Bug found after the first run:** the first run dropped the 15 EBLMs with several orbit solutions (34 rows),
+    the same bug as E92. That run gave 51 compared, median +0.37 [+0.17, +0.67], scatter ratio 1.51, agree, and
+    Δ +1.80 [−3.97, +6.82]. The E92 rule (each has exactly one non-null COM) was then applied, and the result
+    above is the rerun. The first output is kept in `eblm_crosscheck_before_E93.json` (gitignored).

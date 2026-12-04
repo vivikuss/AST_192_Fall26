@@ -491,7 +491,12 @@ def eblm_crosscheck():
     g["com"] = g["com_nt"].where(g["radial_velocity_origin"].eq("nss_two_body_orbit"), g["com_rt"])
     g["com_err"] = g["com_nt_err"].where(g["radial_velocity_origin"].eq("nss_two_body_orbit"), g["com_rt_err"])
     multi = int(g["source_id"].duplicated(keep=False).sum())
-    g = g.drop_duplicates("source_id", keep=False)
+    # E92/E93: several orbit solutions -> the single one carrying a COM (asserted unique), as for the field
+    dup = g["source_id"].duplicated(keep=False)
+    gw = g[dup].dropna(subset=["com"])
+    assert not (gw.groupby("source_id")["com"].agg(lambda x: x.round(6).nunique()) > 1).any(), "ambiguous COM"
+    g = pd.concat([g[~dup], gw.drop_duplicates("source_id")], ignore_index=True)
+    assert not g["source_id"].duplicated().any()
     gam = pd.read_csv(EK.GAMMA)
     gam = gam[gam["variant"] == "primary"].set_index("name")
     r["key"] = r["name"].str.replace("EBLM ", "", regex=False)
@@ -507,7 +512,7 @@ def eblm_crosscheck():
     z = d / ce
     rob = lambda x: float(1.4826 * np.median(np.abs(x - np.median(x))))
     out = {"n_eblm": len(r), "n_with_dr4_com": int(r["com"].notna().sum()), "n_compared": int(ok.sum()),
-           "n_multiple_solutions_dropped": multi,
+           "n_multi_solution_rows_resolved": multi,
            "rv_origin_counts": r["radial_velocity_origin"].fillna("none").value_counts().to_dict(),
            "median_diff_kms": float(np.median(d)), "median_diff_ci95": C.ci(bm),
            "robust_scatter_diff_kms": rob(d), "robust_scatter_diff_over_err": rob(z)}
