@@ -212,8 +212,16 @@ def _run_once(adql, name):
                 if time.time() - t0 > MAX_QUEUE_S:
                     raise Transient(f"job {job.jobid} still {phase} after {MAX_QUEUE_S} s")
                 time.sleep(POLL_S)
-            with _HTTP_LOCK:
-                tbl = job.get_results()
+            try:
+                with _HTTP_LOCK:
+                    tbl = job.get_results()
+            except Exception as err:                       # E90: a dropped result transfer is a network failure
+                import http.client
+                if isinstance(err, (ConnectionError, TimeoutError, http.client.HTTPException, OSError)) \
+                        or _TRANSIENT_RE.search(f"{type(err).__name__} {err}"):
+                    raise Transient(f"job {job.jobid} result download: {type(err).__name__}: {str(err)[:150]}") \
+                        from err
+                raise
         except BaseException:
             try:
                 with _HTTP_LOCK:

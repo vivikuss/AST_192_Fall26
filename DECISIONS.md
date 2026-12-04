@@ -3750,3 +3750,13 @@ fill gaps the frozen text leaves; where the frozen text is explicit, it governs.
 - **Mechanism:** `dr4_wasp.host_counts` writes `data/processed/dr4_wasp/HOLD_main_test.json` with the reasons,
   and `dr4_wasp.main_run` refuses to start while that file exists or the recorded reasons are not empty.
 - The field preparation does not depend on the hold: it computes no host kinematics.
+
+**E90. Field download: one range had a dropped result transfer, now retried** (2026-12-03; operations).
+- Range r061 failed while its result was downloading (`http.client.IncompleteRead`, about 18 MB of 20.7 MB). The
+  runner did not class this as transient, so that range raised. The other 95 ranges completed.
+- The chained run's resume step fetches r061 again from scratch. No partial file was written: results are
+  written to a `.tmp` file, then renamed.
+- **Fix:** `dr4_stage0._run_once` now treats a network failure during the result download as transient (E57
+  back-off). The query is unchanged.
+- Transient ESA "ERROR (service): Error 200" job errors: 10 ranges, each succeeded on its second try. One submit
+  timed out once.
