@@ -266,7 +266,11 @@ def process_field():
     excl = set(pd.read_csv(FIELD_PROC.parent / "d17_exclude_dr4_ids.csv")["source_id"].astype(np.int64))
     com = com_table()
     multi = com["source_id"].duplicated(keep=False)
-    com_u = com[~multi].set_index("source_id")["com"]
+    # E92: a star with several orbit solutions has exactly one solution carrying a center_of_mass_velocity
+    # (the others are astrometric-only, COM null); that solution's COM is used. Refuse if it were ever ambiguous.
+    cw = com.dropna(subset=["com"])
+    assert not (cw.groupby("source_id")["com"].agg(lambda x: x.round(6).nunique()) > 1).any(), "ambiguous COM"
+    com_u = cw.drop_duplicates("source_id").set_index("source_id")["com"]
     FIELD_PROC.mkdir(parents=True, exist_ok=True)
     v = json.load(open(FB.ROOT_DIR / "verify.json"))
     assert not v["mismatched"] and not v["duplicates"] and v["full_coverage"], "field not verified"

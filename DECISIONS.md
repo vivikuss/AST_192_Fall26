@@ -3780,3 +3780,18 @@ kinematics).
   - Fix: 429 and 5xx now match only as whole numbers, and parse, syntax or unknown-name errors are always
     permanent (`_PERMANENT_RE`).
 - None of this changes the frozen analysis: the D17 exclusion rule and the field query are unchanged.
+
+**E92. Field RV for stars with several orbit solutions: the bug fixed before any result was seen** (2026-12-04;
+implementation of E87 item 4).
+- In the first field preparation, 42,828 main-sequence field stars with `radial_velocity_origin` =
+  `nss_two_body_orbit` had several orbit solutions. The code dropped every star with duplicate rows, so these
+  stars kept `gaia_source.radial_velocity` without the E87 comparison.
+- **Check** (field orbit-RV rows, all 96 ranges): 68,179 stars have 2–4 solutions. In every case exactly one
+  solution carries a `center_of_mass_velocity`; the rest (astrometric-only solution types) have it null. So "that
+  solution's center_of_mass_velocity" is always unique:
+  - 55,031 equal `radial_velocity`;
+  - 13,148 differ and must be replaced, as E87 item 4 requires.
+- **Fix:** use the single non-null COM. The code asserts it is never ambiguous, and the field step asserts that no
+  orbit-RV star is left without a COM. This applies the frozen rule as written; the frozen text is unchanged.
+- **Timing:** the main test had started on the old field. It was stopped seconds later, before it wrote anything,
+  and no host kinematics or Δ was seen. Field preparation and the main test were then rerun.
