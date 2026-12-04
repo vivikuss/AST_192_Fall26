@@ -3760,3 +3760,23 @@ fill gaps the frozen text leaves; where the frozen text is explicit, it governs.
   back-off). The query is unchanged.
 - Transient ESA "ERROR (service): Error 200" job errors: 10 ranges, each succeeded on its second try. One submit
   timed out once.
+
+**E91. Field completeness verified; host counts; D17 query fixed** (2026-12-04; operations, before any host
+kinematics).
+- **Completeness check passed:**
+  - 96 of 96 ranges; server COUNT(*) 13,684,892 = cached rows 13,684,892;
+  - 0 mismatched ranges, 0 duplicate source_ids, full coverage of the source_id space.
+- **Host counts** (`data/processed/dr4_wasp/host_counts.json`; aggregates only):
+  - 107 of 107 hosts have a DR4 row;
+  - 106 of 107 pass the MQ metallicity filter on its own, the same as Stage 0;
+  - literal reading: 98 final (90 standard-origin). Cut 5 (gof_al < 3) removes 7 hosts;
+  - astrometric-cuts-only reading: 105 final (97 standard-origin).
+  - The E89 hold guard did not trip.
+- **D17 fetch failed: a bug on our side.**
+  - The query asked for `dr4_source_id` from `gaiadr4.dr3_neighbourhood`. That table's column is `source_id`,
+    which Stage 0's `q_xmatch` already uses. Fixed with `n.source_id AS dr4_source_id`.
+  - The server's "Cannot parse query" error echoed the source_id list. Its digit runs (e.g. "502") matched the
+    5xx part of `_TRANSIENT_RE`, so the error was retried with back-off for about an hour.
+  - Fix: 429 and 5xx now match only as whole numbers, and parse, syntax or unknown-name errors are always
+    permanent (`_PERMANENT_RE`).
+- None of this changes the frozen analysis: the D17 exclusion rule and the field query are unchanged.

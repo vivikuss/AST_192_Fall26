@@ -170,8 +170,9 @@ class session:
         return False
 
 
-_TRANSIENT_RE = re.compile(r"429|rate limit|maximum number of jobs|timed? ?out|timeout|time ?limit|exceeded|"
-                           r"connection|remote end|temporarily|50[0234]", re.I)
+_TRANSIENT_RE = re.compile(r"\b429\b|rate limit|maximum number of jobs|timed? ?out|timeout|time ?limit|exceeded|"
+                           r"connection|remote end|temporarily|\b50[0234]\b", re.I)
+_PERMANENT_RE = re.compile(r"cannot parse|syntax|unknown (column|table)|does not exist", re.I)   # E91
 
 
 def _run_once(adql, name):
@@ -204,7 +205,7 @@ def _run_once(adql, name):
                             msg = str(job.get_error())
                     except Exception:
                         msg = ""
-                    if _TRANSIENT_RE.search(msg):
+                    if not _PERMANENT_RE.search(msg) and _TRANSIENT_RE.search(msg):
                         raise Transient(f"job {job.jobid} ERROR (service): {msg[:200]}")
                     raise BadQuery(f"job {job.jobid} ERROR: {msg[:300]}")
                 if phase == "ABORTED":

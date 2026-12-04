@@ -200,7 +200,7 @@ def d17_fetch():
     with s.session():
         for k in range(0, len(ids), 500):
             chunk = ids[k:k + 500]
-            q = ("SELECT n.dr3_source_id, n.dr4_source_id, n.angular_distance, n.magnitude_difference, "
+            q = ("SELECT n.dr3_source_id, n.source_id AS dr4_source_id, n.angular_distance, n.magnitude_difference, "
                  "n.probable_match FROM gaiadr4.dr3_neighbourhood AS n "
                  f"WHERE n.dr3_source_id IN ({', '.join(str(int(i)) for i in chunk)})")
             parts.append(s.query(q, f"d17_planet_hosts_dr4_{k // 500:02d}"))
